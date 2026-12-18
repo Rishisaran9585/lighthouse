@@ -1,0 +1,279 @@
+{
+  "entities": {
+    "Article": {
+      "title": "Article",
+      "description": "Published or draft Christian editorial article in Lighthouse Keyes.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 180, "pattern": "^[a-z0-9-]+$" },
+        "excerpt": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "content": { "type": "string", "minLength": 10, "maxLength": 40000 },
+        "category": { "type": "string", "enum": ["Inspirational", "Wisdom", "Healing", "Society", "Faith", "Poetic Psalms", "Questions"] },
+        "author": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "publishedDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "readTime": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "imageUrl": { "type": "string", "maxLength": 1500 },
+        "scriptureRefs": { "type": "array" },
+        "subheadings": { "type": "array" },
+        "isOriginal": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["published", "draft", "scheduled"] },
+        "views": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "slug", "excerpt", "content", "category", "author", "publishedDate", "readTime", "status"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Blog category metadata.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 400 },
+        "imageUrl": { "type": "string", "maxLength": 1500 },
+        "order": { "type": "number" },
+        "featured": { "type": "boolean" }
+      },
+      "required": ["name", "slug", "description", "order"]
+    },
+    "DailyVerse": {
+      "title": "DailyVerse",
+      "description": "Daily Bible verse and devotional reflection.",
+      "type": "object",
+      "properties": {
+        "reference": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "text": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "reflection": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "chapterSummary": { "type": "string", "maxLength": 1000 },
+        "scheduledDate": { "type": "string", "maxLength": 40 },
+        "isToday": { "type": "boolean" }
+      },
+      "required": ["reference", "text", "reflection", "scheduledDate"]
+    },
+    "Prayer": {
+      "title": "Prayer",
+      "description": "Christian prayer entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "body": { "type": "string", "minLength": 10, "maxLength": 4000 },
+        "scriptureRef": { "type": "string", "maxLength": 120 },
+        "featured": { "type": "boolean" }
+      },
+      "required": ["title", "category", "body"]
+    },
+    "Video": {
+      "title": "Video",
+      "description": "Christian teaching or reflection video.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "category": { "type": "string", "maxLength": 80 },
+        "videoUrl": { "type": "string", "maxLength": 1500 },
+        "thumbnailUrl": { "type": "string", "maxLength": 1500 },
+        "duration": { "type": "string", "maxLength": 30 },
+        "publishedDate": { "type": "string", "maxLength": 40 },
+        "featured": { "type": "boolean" },
+        "published": { "type": "boolean" }
+      },
+      "required": ["title", "description", "category", "videoUrl", "published"]
+    },
+    "Community": {
+      "title": "Community",
+      "description": "Christian fellowship study group.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 800 },
+        "topic": { "type": "string", "maxLength": 100 },
+        "memberCount": { "type": "number" },
+        "announcement": { "type": "string", "maxLength": 600 }
+      },
+      "required": ["name", "description", "topic"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Discussion post inside a community.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "body", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Moderated reader comment on an article.",
+      "type": "object",
+      "properties": {
+        "articleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "articleTitle": { "type": "string", "maxLength": 180 },
+        "authorUid": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["articleId", "authorUid", "authorName", "body", "status", "createdAt"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Reader spiritual question.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "question": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "answer": { "type": "string", "maxLength": 8000 },
+        "status": { "type": "string", "enum": ["pending", "answered"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "question", "status", "createdAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Photographic media library asset.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "altText": { "type": "string", "maxLength": 300 },
+        "folder": { "type": "string", "maxLength": 80 },
+        "url": { "type": "string", "minLength": 4, "maxLength": 2000 },
+        "source": { "type": "string", "enum": ["editorial", "ai-generated", "uploaded"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "altText", "url", "source"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Reader profile with saved articles and joined groups.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "role": { "type": "string", "enum": ["reader", "author", "editor", "admin"] },
+        "savedArticleIds": { "type": "array" },
+        "joinedCommunityIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private PII for reader account.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Visitor contact form submission.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "subject", "message", "createdAt"]
+    },
+    "NewsletterSubscriber": {
+      "title": "NewsletterSubscriber",
+      "description": "Newsletter subscription email.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Platform global settings.",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string", "maxLength": 100 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "submissionsEmail": { "type": "string", "maxLength": 160 },
+        "featuredArticleSlug": { "type": "string", "maxLength": 180 },
+        "bibleTranslation": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["siteName", "tagline", "contactEmail"]
+    }
+  },
+  "firestore": {
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/Article" },
+      "description": "Publicly readable published articles; full CRUD by admins."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Original 7 categories plus admin-configured categories."
+    },
+    "/dailyVerses/{verseId}": {
+      "schema": { "$ref": "#/entities/DailyVerse" },
+      "description": "Daily Bible verse schedule."
+    },
+    "/prayers/{prayerId}": {
+      "schema": { "$ref": "#/entities/Prayer" },
+      "description": "Christian prayer archive."
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/Video" },
+      "description": "Christian video teachings."
+    },
+    "/communities/{communityId}": {
+      "schema": { "$ref": "#/entities/Community" },
+      "description": "Reader study communities."
+    },
+    "/communities/{communityId}/posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Community discussion threads."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Moderated reader comments on articles."
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Submitted reader questions and published answers."
+    },
+    "/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Photographic media library."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Reader profile (owner and admin read/write only)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII subcollection."
+    },
+    "/contactMessages/{msgId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Contact submissions."
+    },
+    "/newsletterSubscribers/{subId}": {
+      "schema": { "$ref": "#/entities/NewsletterSubscriber" },
+      "description": "Newsletter subscribers."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Global site settings."
+    }
+  }
+}

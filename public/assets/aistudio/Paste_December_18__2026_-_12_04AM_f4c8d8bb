@@ -1,0 +1,1844 @@
+# **Lighthouse Keyes – Complete Website Content & Development Plan**
+
+I've reviewed the REA repository analysis you provided, along with the earlier website analysis.
+
+The REA report gives us a much clearer picture of the original website. It identifies additional pages, hidden member functionality, Wix applications, all seven blog categories, and the original article titles and their subject matter.
+
+We should use the original Lighthouse Keyes website as our content foundation, not replace its identity with a generic Christianity website.
+
+**Our development goal:** Rebuild Lighthouse Keyes as a professional Christian content platform, retain its original articles and categories, add useful Christian resources, and create a secure admin panel where the owner can manage articles, images and videos without editing code.
+
+## **1. What we found in the REA repository**
+
+REA analysis reviewed
+
+The following details are directly supported by the REA report.&#x20;
+
+Pasted text.txt
+
+
+
+### **Original website identity**
+
+| Property         | Details                                         |
+| ---------------- | ----------------------------------------------- |
+| Website          | Light House                                     |
+| Tagline          | Where the Word Sparks Dialogue                  |
+| Website title    | Lighthouse – Inspirational articles             |
+| Platform         | Wix                                             |
+| Main theme       | Christian faith and biblical reflection         |
+| Mission          | A spiritual pilgrimage from darkness into light |
+| Main inspiration | Pilgrim's Progress                              |
+| Contact          | info\@lighthousekeyes.com                       |
+| Additional email | writeto\@lighthousekeyes.com                    |
+
+### **Additional functionality discovered**
+
+The original Wix website also has references to:
+
+- Wix Blog
+- Wix Members Area
+- Wix Groups
+- Wix Forms
+- Wix FAQ
+- Wix Pro Gallery
+- Wix AI Chat Widget
+
+Some of these are empty, unfinished or inaccessible publicly. We should not reproduce their unfinished states.
+
+### **Original website pages discovered**
+
+The REA report identifies these additional routes:
+
+| Page                       | URL                               |
+| -------------------------- | --------------------------------- |
+| Home                       | `/`                               |
+| Blog                       | `/blog`                           |
+| Communities                | `/groups`                         |
+| Individual group           | `/group`                          |
+| Members                    | `/members`                        |
+| Member area                | `/members-area`                   |
+| Accessibility Statement    | `/accessibility-statement`        |
+| Privacy Policy             | `/privacy-policy`                 |
+| Individual author profiles | `/members-area/{profile}/profile` |
+
+It also identifies the original article archive, category pages, and RSS feed.
+
+**Important content preservation note:** The REA report contains article titles, dates, authors, subheadings and detailed summaries, but not every complete original article body. I will preserve the documented material and write additional, original website copy around it. We should retrieve the original full article text before claiming that newly drafted paragraphs are exact copies of the original.
+
+# **2. Complete website structure**
+
+This is the structure I recommend building in Google AI Studio.
+
+**LIGHTHOUSE KEYES**
+
+Public website
+
+Main website navigation
+
+- Home
+- About Us
+- All Articles
+- Inspirational
+- Wisdom
+- Healing
+- Society
+- Faith
+- Poetic Psalms
+- Questions
+- Bible Study
+- Daily Bible Verse
+- Prayers
+- Videos
+- Communities
+- Contact Us
+- Privacy Policy
+- Accessibility Statement
+
+**Reader Account**
+
+- Login / Registration
+- Reader Profile
+- Saved Articles
+- Reading History
+- My Comments
+- Community Groups
+
+**Admin Panel**
+
+Private access
+
+- Admin Login
+- Dashboard
+- Articles Management
+- Create / Edit Articles
+- Categories Management
+- Video Management
+- Image & Media Library
+- Bible Verses Management
+- Daily Verse Management
+- Prayer Management
+- Comments Moderation
+- Communities Management
+- User Management
+- SEO Management
+- Website Settings
+- Admin Profile & Security
+
+The original categories and content remain the foundation. The additional pages expand the platform without changing its Christian identity.
+
+# **3. Complete content for every public page**
+
+Below is the proposed content specification. The copy is ready to be used as the foundation for the website. Original article titles and documented themes are retained; new sections are additional content written for the rebuilt website.
+
+## **Page 1 – Home**
+
+**URL:** `/`
+
+[Famous Maine Lighthouse](https://images.openai.com/static-rsc-4/qJQGI03EVoS5cfYAvsbcvjoLPmRWqU_Hoa0z1R-xwbpzfVI1JMKBGqdyM3EtDlcjK_mIpptWu6nZEVeiYCrZ8W24FipFPnDoeXG6uq19STG6aDShZ8IdZSusgTee5gfnDF8uaQmn-AGUK3PAzlvaDMlHhIAyWfsIsseUmi_WL7Ra-UH2UbQkNune8DWlwZgt?purpose=inline)
+
+[The Greatest Kingdom There Is — Matthew Chapman Ministries](https://images.openai.com/static-rsc-4/avkfkQY1SHiiCw86ttXs1MEDvSN3wzmQYcrvKIekLcZRMaMa9F0Td6tILRflvubwFJzymRpZpC0kp8FpUH-tZqvJ6y8WifDUsYs4cBmzSK9XnOaAUeet9bqo_nWJIt11aGfkiadsmE8YjsruQQP9TPfX_Qoa_ysB2G-qlShZSco?purpose=inline)
+
+[Ruins around the Temple Mount Old City Jerusalem Israel Sunrise](https://images.openai.com/static-rsc-4/OkaumoTSfzPgwcYU54hOYx_5g-XWOjv5LT5uBCMVBS5WOMHiJ7kHmCPBYacLagqsDr0HuZLjfELZm-dvEczMQV93r61Yq8P8A6D8PSLQwHfo3JkPllm1oyn_QuYMSYPb3AOFzh2w9oSFFuaVYZegdou6uam6fRqp0dNaS5ymbOstetFUdaXeXTQW2x56q-rm?purpose=inline)
+
+7
+
+### **Hero section**
+
+**Main heading:**
+
+# **Where the Word Sparks Dialogue**
+
+**Subheading:**
+
+A journey of faith, wisdom, reflection and spiritual discovery. Explore the Word of God, discover deeper meanings in Scripture, and find light for your journey through life.
+
+**Buttons:**
+
+- Explore Articles
+- Discover Our Mission
+
+### **About section – Why We're Here**
+
+**Heading: Why We're Here**
+
+Life is a journey. Sometimes the road is clear, and sometimes it leads us through darkness, uncertainty and difficult questions.
+
+Inspired by the journey of faith portrayed in *The Pilgrim's Progress*, Light House exists to encourage people to keep moving towards truth, understanding and spiritual light.
+
+Through biblical reflections, thoughtful essays, poetry and inspirational writings, we explore the connection between Scripture and everyday life.
+
+We believe that the Word of God can spark meaningful conversations, challenge our thinking and guide us towards a deeper understanding of faith.
+
+**Our purpose is simple: to explore the light of the Word and share its meaning with the world.**
+
+### **Featured article**
+
+**Heading: Featured Reflection**
+
+Display one manually selected article from the admin panel.
+
+Default featured article:
+
+**The Restoration**
+
+Description:
+
+Explore the biblical story of restoration through Joshua, Zerubbabel and the rebuilding of the Second Temple. Discover how God's promise of greater glory points towards spiritual renewal and hope.
+
+Button: Read Full Article
+
+### **Where the Word Sparks Dialogue**
+
+**Heading:** Explore Ideas. Discover Truth. Grow in Faith.
+
+**Description:**
+
+Every article offers an opportunity to pause, reflect and look deeper into the Word of God. Discover biblical interpretations, spiritual insights, questions and personal reflections.
+
+Display selected article cards from the following categories:
+
+- Inspirational
+- Wisdom
+- Healing
+- Society
+- Faith
+- Poetic Psalms
+
+### **Explore our content categories**
+
+[Mountain Landscape at Sunset with Golden Light | Deep Dream Generator](https://images.openai.com/static-rsc-4/0N9ET7JqetO9OfP1QmRGtxjgrwbO9KAFHEaaMILq7K6hqgJ8Cx5-QL1eLYW3GwpTMPZdegNyUdqJ17imEp2f2rW03KIaMIFUT5p8jjdbiOs-gSalboSbKlA71ApJTWPZA1t7nbzv8O2UrVDHgy4po4-dREq6jmprUotoecZhyZk?purpose=inline)
+
+**Inspirational**
+
+Stories and reflections that encourage hope, courage and a stronger relationship with God.
+
+[Bible Verses About Success: Guidance and Inspiration for Achieving Your Goals - Graced For Purpose](https://images.openai.com/static-rsc-4/5JJtvd26UYdqnn0oZLqa48FfeBrNNhuOiACpcr1Wjt9l8rV8sPJDHuIYeT_xCVsdsxalhYillZnbQKwTU8XIl7DFo7XSUCyyjRFWMwaxRA9qjs2eee-jhCpHKMSppF2-iiqs2toEivBfdQNf9sR_CCAjvz9kOMwtcvtRT9a3tPQ?purpose=inline)
+
+**Wisdom**
+
+Explore biblical wisdom, theological reflections and lessons for everyday life.
+
+[Found in the Light - Viacheslav Starostin: Song Lyrics, Music Videos & Concerts](https://images.openai.com/static-rsc-4/F66ujHXeTP7MLM8h0OHpxPFUxp9rTd6RkUwH8xX9Tlm2tev7U65aSgH7idRAeECSkx5TmUhzEiNiz24trJ8_ml0KvtpVtuAWCLPWWbXX0lV_XizvrkA4hlscJNiZgoT3uqcRD8C0W223gYIsNKaqns5lAZzw-4jr5Rn3UQsxuYc?purpose=inline)
+
+**Healing**
+
+Reflections on repentance, forgiveness, redemption, restoration and spiritual healing.
+
+[Walking in hope, building community](https://images.openai.com/static-rsc-4/ZeZJqZfP48Uw_gJ_6p2qwul63py-syDBx7H_6IdebHV8umKYBRqwHMcs8hodHq094WL9UAJ8sJ7iImKp7Du__PI9RBsS-silUKmzij0lX60nuqntIsBP8dvNNUNq2kE614PjI_HBP5eKap54meYh7YJYAfQgU4WJPCpKVf2sBcI?purpose=inline)
+
+**Society**
+
+Explore faith in the context of culture, humanity, relationships and contemporary life.
+
+["THE MOTIVATOR" Blog — Matthew Chapman Ministries](https://images.openai.com/static-rsc-4/0BFobFn_uSogvGJSXw-glBHmBJpwEeQrd0gnenuyZhvjydhD57YzlvsOuwE-On8DFqWYGwh4Xo8ghbdMJ5w1Yho76c_4ei78ZZdnwSxrojRCKC7pFaJS7K55N0W7rvrEMT2lGuYbvH5ccV6HpWk6C2hcsKr8sTcNMPbg1Jxh0eE?purpose=inline)
+
+**Faith**
+
+Biblical reflections and spiritual perspectives that help us understand our relationship with God.
+
+[EDE Series: Part 1 - The Torah & The Divine Name | Bible for Life : Restored Truth](https://images.openai.com/static-rsc-4/8pOXpK55jwwwAmr8GXk5TgNdOmsqgrjgjdGfrUz5vmKxcozcY4tkBpSQ_2baFtAmLjod0ESB-tA9inoH_7gVUs_qaFizH4aenlWc8H-1tP8e2NN9KdMW-YHB4RkFfn-C_L7z7Fa-xK1L6JAIyulG3es35cRbtE4wV0F2ypdCbsg?purpose=inline)
+
+**Poetic Psalms**
+
+Poetry, praise, prayer and expressions of faith inspired by the Psalms.
+
+### **Additional homepage sections**
+
+**Daily Word**
+
+A daily Bible verse with a short reflection and scripture reference.
+
+Example:
+
+"Your word is a lamp to my feet and a light to my path."
+
+Psalm 119:105
+
+**Latest Articles**
+
+Show the latest six published articles.
+
+**Watch and Reflect**
+
+Display recently published Christian videos, teachings and reflections.
+
+**Questions Worth Exploring**
+
+Present interesting biblical and spiritual questions, inviting readers to explore different perspectives.
+
+**Join the Conversation**
+
+Invite readers to share their reflections, join discussions and become part of the community.
+
+**Newsletter**
+
+Heading: Stay Connected with the Word
+
+Description: Receive new articles, inspirational reflections and updates from Light House.
+
+Email input and Subscribe button.
+
+**Footer**
+
+- About Light House
+- Explore Articles
+- Bible Study
+- Daily Bible Verse
+- Videos
+- Communities
+- Contact Us
+- Privacy Policy
+- Accessibility Statement
+- Social media links
+- Copyright © Light House
+
+## **Page 2 – About Us**
+
+**URL:** `/about`
+
+[Portland Head Light Sunrise Maine](https://images.openai.com/static-rsc-4/9PMjBe0htwX1ZbcINKvM21VLcEy-7RoCTeI-93pzpFYq08C9e7Wxk-VVvO03gFFfCjVAEiS_FicsZqcJCtAHhWAaB4SbfW-hnTLBPrU_SpEBVqgb7BWzhZIMoturFav7AKfTq8Hc_ZPQuWoAw19QwBSivAx4byBq5hJ6cijKAJUE_cUFgnnvT49406Nd5JXG?purpose=inline)
+
+**Page heading: About Light House**
+
+### **Why We're Here**
+
+Life is a journey filled with experiences, challenges, questions and discoveries. Every individual walks a different path, yet the search for meaning, truth and understanding connects us all.
+
+Inspired by the spiritual journey described in John Bunyan's *The Pilgrim's Progress*, Light House explores the journey from darkness towards light.
+
+We believe that Scripture is not simply a collection of ancient writings. It invites us to reflect, question, learn and discover the deeper meaning of life.
+
+### **Our Mission**
+
+Our mission is to create a space where Christian faith, biblical wisdom, spiritual reflections and meaningful dialogue come together.
+
+We aim to:
+
+- Encourage deeper understanding of the Bible.
+- Explore the teachings and life of Jesus Christ.
+- Share meaningful Christian reflections.
+- Connect biblical teachings with everyday experiences.
+- Encourage thoughtful questions and respectful discussions.
+- Share inspirational writings, poetry and spiritual insights.
+
+### **What We Share**
+
+**Biblical Reflections:** Exploring Scripture, its context and its spiritual meaning.
+
+**Inspirational Writing:** Stories and ideas that encourage hope and faith.
+
+**Wisdom and Philosophy:** Examining questions about life, humanity, morality and spirituality.
+
+**Healing and Restoration:** Reflecting on forgiveness, repentance and God's grace.
+
+**Poetry and Praise:** Creative expressions inspired by Scripture and faith.
+
+### **Our Vision**
+
+To build a growing community of readers who seek understanding, value meaningful conversations and find encouragement through the Word of God.
+
+### **Closing message**
+
+**Let the Word be your light, your guide and your inspiration.**
+
+## **Page 3 – All Articles**
+
+**URL:** `/blog`
+
+[Sermons Archive — Underberg Congregational Church](https://images.openai.com/static-rsc-4/Pnrp6GNNGk9K_38q8iqrK3HFavmQntrgy3NTNlWhF50BDbrtNYCeoy_l20XMwvnlWMU_wLRwJ5kz-RJZnPrkpSyMJD2KibgPMDSHQLbK1h_xl_T3-63j1gVpVSi2HQO-sx46HFKsSF9jfL2439x-vWJ7bH61uPjuYBtMtLX8sgo?purpose=inline)
+
+[underbergcongregationalchurch.co.za](https://www.underbergcongregationalchurch.co.za/archive?utm_source=chatgpt.com)
+
+**Heading: Explore All Articles**
+
+**Introduction:**
+
+Welcome to the Light House article library.
+
+Discover biblical reflections, Christian teachings, spiritual essays, poetry and thought-provoking perspectives. Every article offers an opportunity to explore the Word, reflect on life and discover new insights.
+
+### **Content filters**
+
+- All Posts
+- Inspirational
+- Wisdom
+- Healing
+- Society
+- Faith
+- Poetic Psalms
+- Questions
+
+### **Search and sorting**
+
+- Search by article title or keyword.
+- Filter by category.
+- Sort by newest.
+- Sort by oldest.
+- Sort by most popular.
+
+### **Article card format**
+
+Every card should display:
+
+- Real photographic featured image.
+- Category.
+- Article title.
+- Short description.
+- Author.
+- Published date.
+- Reading time.
+- Read More.
+
+### **Pagination**
+
+Load More / Previous / Next.
+
+### **Empty state**
+
+No articles found.
+
+Try another search or explore a different category.
+
+## **Page 4 – Inspirational**
+
+**URL:** `/blog/categories/inspirational`
+
+[The sun rising behind the mountain](https://images.openai.com/static-rsc-4/zAbalpDbkPFYe2ywj72nDl6Jcvfrs8QmbS5lx1ldUSI2jWYwc6WhSvawuhrxWmFFLXk5kL7OIUj010UsjNncN2YrdwzjxlnaHHCbqGD9x0JHhmY06CYKCP2kHe_p2Y0KUA3eToPAZ4T93ryEqgMY4zlJE73gHDViRNUbptQHmi2uPKZIRgWJU8InbZYm9ubn?purpose=inline)
+
+**Heading: Inspirational**
+
+**Introduction:**
+
+Faith gives us strength to move forward even when the road becomes difficult.
+
+This section brings together Christian reflections, biblical stories and inspirational writings that encourage courage, hope, perseverance and trust in God.
+
+### **Original articles to preserve**
+
+**1. The Restoration**
+
+Author: Pramod Creohub
+
+Original date: February 11, 2026
+
+Reading time: 4 minutes.
+
+Subheadings to retain:
+
+- The Restoration of Joshua
+- The Promise of Greater Glory
+- The Future Glory of the Temple
+- Reflecting on the Second Temple's Dedication
+- The Journey of Faith
+- Embracing the Promise
+- Conclusion: A Call to Action
+
+Content direction: Joshua son of Jehozadak, Zerubbabel, Zechariah 3, Haggai 2:9, the Second Temple, Jesus as the fulfilment of the promise, and personal spiritual restoration.
+
+**2. Jesus the Great Warrior**
+
+Author: Pramod Creohub
+
+Original date: July 11, 2025
+
+Reading time: 4 minutes.
+
+Content direction: Jesus as a spiritual warrior, the contrast with Alexander the Great and Achilles, the power of the Word rather than the sword, the cleansing of the Temple and Genesis 3:15.
+
+### **Additional content**
+
+- Faith During Difficult Times
+- Finding Hope in God's Promises
+- Walking with Christ Every Day
+- The Power of Forgiveness
+- Strength Through Prayer
+- Learning to Trust God
+
+## **Page 5 – Wisdom**
+
+**URL:** `/blog/categories/wisdom`
+
+[Acción de gracias por el año vivido y gratitud anticipada por las bendiciones que llegan - Parroquia de Santa Ana](https://images.openai.com/static-rsc-4/kFWYZwrw1RX1BTHZWu7qwo4IK27iw7SZQ1AcgvMK-OVK5h8_HIrRiooNdjEwUjwEQOkieeJfBHyEZHfz7Tnb7WMHFto_O5N23wRNYuAEkjDBZE5gDNW5uNlFiUBxT93DlshcXsakt3kMDepfDRhUNEQo0iMUUcOYumhwZ_FNrWg?purpose=inline)
+
+[parroquiadesantaanapanama.com](https://www.parroquiadesantaanapanama.com/accion-de-gracias-por-el-ano-vivido-y-gratitud-anticipada-por-las-bendiciones-que-llegan-24092.html?utm_source=chatgpt.com)
+
+**Heading: Wisdom**
+
+**Introduction:**
+
+Wisdom is more than knowledge. It is the ability to understand, reflect and apply truth to the way we live.
+
+Explore biblical wisdom, moral questions, theological reflections and philosophical ideas that challenge us to think deeply about our relationship with God and humanity.
+
+### **Original articles**
+
+**1. The Banality of Evil in JESUS' Execution Saves Us**
+
+Author: Pramod Creohub
+
+Original date: December 18, 2025
+
+Reading time: 3 minutes.
+
+Content direction:
+
+- Hannah Arendt and the banality of evil.
+- The moral responsibility of individuals.
+- The Manhattan Project and Oppenheimer.
+- Noah and the Ark.
+- Pontius Pilate and Jesus in John 19.
+- Hope through the resurrection of Christ.
+
+**2. DANCING CHRIST: The way of Sufies, Bauls......**
+
+Author: Pramod Creohub
+
+Original date: October 15, 2025
+
+Reading time: 1 minute.
+
+Content direction:
+
+- The author's experience of seeing an image of a laughing Christ.
+- A spiritual vision of Christ dancing.
+- Indian cultural expressions of worship.
+- Personal reflections on joy and spiritual expression.
+
+### **Additional content**
+
+- The Wisdom of Solomon
+- Understanding the Teachings of Jesus
+- Faith and Human Decisions
+- The Difference Between Knowledge and Wisdom
+- Learning Through Scripture
+- Understanding God's Purpose
+
+## **Page 6 – Healing**
+
+**URL:** `/blog/categories/healing`
+
+[Imaginäre Angst - Wenn dein Verstand Gefahren erfindet, die nicht existieren | Sarah Edelmann - Massagen & Therapie](https://images.openai.com/static-rsc-4/-2pNYw_MZ2Scmm7GiQ50o98bXamqKJc8malffRVTyZZFD0ckwkzzMYcjx9VAS-buNETLiPMJQWfCh-PZPNdYEwVjh_HrEVENdc0uEiBKz8eUZ_nQ9vs5OSdgqLdQHUyo0jKnVrtsFF-du3A87DiRM5MJlrlgCm1nojmroQWwxGk?purpose=inline)
+
+[sarahedelmann.com](https://sarahedelmann.com/blog/imaginaere-angst-verstand/?utm_source=chatgpt.com)
+
+**Heading: Healing**
+
+**Introduction:**
+
+Healing is a journey of restoration, forgiveness, repentance and renewal.
+
+Through biblical stories and Christian reflections, this section explores how people confront their failures, discover grace and move towards a renewed relationship with God.
+
+### **Original articles**
+
+**1. Judas' Redemption through Judah**
+
+Author: Pramod Creohub
+
+Original date: December 22, 2025
+
+Reading time: 2 minutes.
+
+Content direction:
+
+- Judas Iscariot and jealousy.
+- Mary's jar of nard.
+- Judas and the money box.
+- Judah's actions in Genesis.
+- Judah's transformation and willingness to sacrifice himself for Benjamin.
+- Reflection on humility, repentance and redemption.
+
+**2. Prophecy: An advance given by God – A Line of Credit for the Poor**
+
+Author: Pramod Creohub
+
+Original date: December 18, 2025
+
+Reading time: 2 minutes.
+
+Content direction:
+
+- Biblical prophecy as an advance promise.
+- The financial analogy of a line of credit.
+- Messianic prophecy.
+- Hope during hardship.
+- The relationship between promise and fulfilment.
+
+### **Additional content**
+
+- The Meaning of Repentance
+- God's Grace and Forgiveness
+- Healing from Guilt
+- Returning to God
+- The Story of the Prodigal Son
+- A New Beginning Through Christ
+
+## **Page 7 – Society**
+
+**URL:** `/blog/categories/society`
+
+[Rural Community Wellness Platform | Wellnify.ai](https://images.openai.com/static-rsc-4/nJqHp46txS5G_-4MEyAn6Nvtc44r9nQ4Ky0bSJHnJRKe9LpmVH6rfYEPfCZjL8iODjidzbr35aT2qwdWYmmA-Ob-D_sZZ_4gWrEV3rpF8K6Q03HHPBn4rYN79bgJr8Dnoj2JFsylppgQv1sjtEqZEMol-5-xaiXIrwg4NkvEeRk?purpose=inline)
+
+[wellnify.ai](https://wellnify.ai/solutions/rural-community?utm_source=chatgpt.com)
+
+**Heading: Society**
+
+**Introduction:**
+
+Faith does not exist separately from everyday life. It influences how we understand humanity, relationships, society, justice and our responsibilities towards one another.
+
+Explore reflections that connect biblical teachings with contemporary culture, human experiences and social questions.
+
+### **Original article**
+
+**Remnant Sojourner**
+
+Author: Creo Hub
+
+Original date: January 28, 2026
+
+Reading time: 3 minutes.
+
+Subheadings:
+
+- The Journey of the Remnant
+- A Call to Reflection
+- The Fragility of Life
+- The Need for Guidance
+- Embracing the Journey
+- The Power of Community
+- Finding Strength in Faith
+- Conclusion: A Path Forward
+
+Content direction:
+
+The article uses the film *Greenland 2: Migration* and the Garrity family's search for a livable land as an analogy for the biblical remnant. It connects Romans 9:27–29, Isaiah 40, Psalm 119:19 and *The Pilgrim's Progress* to life's journey, community, hope and spiritual guidance.
+
+### **Additional content**
+
+- Faith in a Changing World
+- The Christian Understanding of Justice
+- Love and Compassion in Society
+- The Value of Human Life
+- Living with Integrity
+- Serving Others Through Faith
+
+## **Page 8 – Faith**
+
+**URL:** `/blog/categories/faith`
+
+[Bible light rays worship church | Free Photo  - rawpixel](https://images.openai.com/static-rsc-4/nLoQttvIhtXpnOSHXQo5jydjE9MIugOrC6LbItQDsfz697dZOkIefnoJQipgoxi_Ar8UsfMBm7pEIffixGbSY6UcBIWN9hvHLneG9Rba-_7Bzd-A03SiDxnNb3Dvuz2iDO-7K10Ge5QGdqU-bIHVBt-ky6hjm62frf557-mnSEM?purpose=inline)
+
+[rawpixel.com](https://www.rawpixel.com/image/15567788/bible-with-light-rays-worship-church-bible?utm_source=chatgpt.com)
+
+**Heading: Faith**
+
+**Introduction:**
+
+Faith is a journey of trust, understanding and relationship with God.
+
+Discover reflections on Scripture, creation, the teachings of Jesus and the meaning of walking with God.
+
+### **Original article**
+
+**The Creation Within**
+
+Author: Mahesh S
+
+Original date: December 19, 2025
+
+Reading time: 1 minute.
+
+Content direction:
+
+A parable exploring Genesis through an allegorical perspective:
+
+- Light as truth entering the mind.
+- Adam and Eve as human thoughts and desires.
+- The forbidden fruit as a movement towards self-love.
+- The Flood as the washing away of falsity.
+- The six days of creation and seventh day of rest as stages of inner spiritual growth.
+
+### **Additional content**
+
+- What Does It Mean to Have Faith?
+- Understanding Genesis
+- The Life and Teachings of Jesus
+- Faith Through Difficult Seasons
+- God's Promise and Human Hope
+- Living According to the Word
+
+## **Page 9 – Poetic Psalms**
+
+**URL:** `/blog/categories/poetic-psalms`
+
+[Book of Psalms: Guide to the Bible's Worship Book](https://images.openai.com/static-rsc-4/_6bGKCE0H4N-N4F6ophhP8TCtkGAZOmwTK1bCUaPyPGJlLIw768LdOVJMUed6BBogb2t2PUmLSjohQnrl6WZwUSb0FcUBYcYq_qJ8tOJMikGfMblhG7zXjBWM-WajOfhZTYYMVCdNMZfHJfWp4P-8445QoyCCKIvEId267wsLjE?purpose=inline)
+
+[faithscripturemeditation.com](https://www.faithscripturemeditation.com/blog/book-of-psalms/?utm_source=chatgpt.com)
+
+**Heading: Poetic Psalms**
+
+**Introduction:**
+
+The Psalms express the deepest emotions of the human heart: joy, sorrow, fear, gratitude, hope, repentance and praise.
+
+This section brings together poetry, prayers and creative reflections inspired by the Psalms and the spiritual journey of faith.
+
+### **Original articles**
+
+**1. On Psalm 88, Jonah, and Jesus — A Cry from the Depths**
+
+Author: Pramod Creohub
+
+Original date: November 21, 2025
+
+Reading time: 1 minute.
+
+Content direction:
+
+- Psalm 88 and its expression of darkness.
+- Jonah's prayer from the depths.
+- Jesus' time in the tomb.
+- Divine silence, suffering, deliverance and resurrection.
+
+**2. A Poem of Praise**
+
+Author: Pramod Creohub
+
+Original date: September 9, 2025
+
+Reading time: 1 minute.
+
+Content direction:
+
+- Personal thanksgiving.
+- Jesus rescuing the narrator from spiritual darkness.
+- Peter sinking into the sea.
+- St. Paul and salvation.
+- Psalm 139 and God's presence.
+
+### **Additional content**
+
+- Poems of Thanksgiving
+- A Prayer for Strength
+- Songs of Hope
+- Reflections on Psalm 23
+- The Beauty of Psalm 91
+- A Heart of Worship
+
+## **Page 10 – Questions**
+
+**URL:** `/blog/categories/questions`
+
+[Daily Bible Devotionals That Deepen Faith and Transform Your Walk With Jesus](https://images.openai.com/static-rsc-4/2AI5axulDXWaIKWYYtz-J5gbTSv2FZwvr0izP4SZuxN6_hcHtyX2-0u6ZadVE1FKZNTaRa7G1hMOpL6tX3BsYjen_PGQQ7Wk46A8VdelXJTkZHKf71ylSAPRCkeOFDp6gqGYvh9nXjRBDnMcoFk_TZS0VRQjcqPGqHsSFN2mePs?purpose=inline)
+
+[jesusnear.com](https://www.jesusnear.com/articles/bible/bible-study/daily-bible-devotionals-that-deepen-faith-and-transform-your-walk-with-jesus?utm_source=chatgpt.com)
+
+**Heading: Questions Worth Exploring**
+
+**Introduction:**
+
+Faith often begins with a question.
+
+Why do we experience suffering? What does Scripture teach us about forgiveness? How can we understand difficult biblical passages?
+
+This section is a place for thoughtful questions, biblical exploration and meaningful conversations.
+
+### **Suggested content**
+
+- Why Does God Allow Suffering?
+- What Does It Mean to Be Born Again?
+- Why Did Jesus Speak in Parables?
+- What Is the Meaning of God's Grace?
+- How Should We Understand Forgiveness?
+- What Does the Bible Say About Hope?
+- What Is the Meaning of Eternal Life?
+- How Can We Strengthen Our Faith?
+
+### **Reader interaction**
+
+Readers can submit questions through a form.
+
+Fields:
+
+- Name
+- Email
+- Question category
+- Your question
+
+The admin can review questions and publish selected answers as articles.
+
+## **Page 11 – Bible Study (additional)**
+
+**URL:** `/bible-study`
+
+[Bíblia Academy - Materiais Bíblicos para Pastores e Líderes](https://images.openai.com/static-rsc-4/L-QYVPuZabnQi59N7HFPsLPX-KJKTDb4pXB9MiodXnD68w0Pr_yF4t9tJXo4X7oPhjgFqhccD6DDfLCPVK_mR9N5WjNZlVACdwGxkije6zU8kXu1ReiAVOoypFfMtSa05MErIfCc9eroMcjlNniFssO6KPiKPlOYM1WZ4PhmWVE?purpose=inline)
+
+[bibliacademy.com](https://bibliacademy.com/blog/pregacoes-prontas?utm_source=chatgpt.com)
+
+**Heading: Explore the Word of God**
+
+**Introduction:**
+
+The Bible is a collection of writings that reveals God's relationship with humanity, the story of creation, the journey of Israel, the life of Jesus Christ and the foundations of Christian faith.
+
+Explore Scripture with organized study resources and meaningful reflections.
+
+### **Sections**
+
+**Old Testament**
+
+- Genesis
+- Exodus
+- Leviticus
+- Numbers
+- Deuteronomy
+- Historical Books
+- Wisdom Books
+- Prophets
+
+**New Testament**
+
+- The Gospels
+- Acts
+- Paul's Letters
+- General Epistles
+- Revelation
+
+### **Each Bible study page should include**
+
+- Book introduction.
+- Historical and literary context.
+- Chapter summaries.
+- Key verses.
+- Important themes.
+- Reflection questions.
+- Related articles.
+- Related videos.
+
+The Bible text must use a properly licensed translation. The admin should be able to select the translation and provide its attribution.
+
+## **Page 12 – Daily Bible Verse (additional)**
+
+**URL:** `/daily-verse`
+
+[Exploring the Depths of Psalm 139:17 Bible Lesson: Understanding God's Thoughts About Us](https://images.openai.com/static-rsc-4/8pj8c0Z74O7VD_rmFd7QLUcNCSsMZieqpibMUvwmVWRrY1bnauiCz58dCA0vX1Zm_GlIfbfQUiLeeI3o5DsjCQ-HbSgl7JZpBQvDF1KNIsBsXJtA6qVpCj-iln2PiQYdi3UnhfCYR56nIdUMkqA9-KRn1tKVdz15FEHbEvPkHqA?purpose=inline)
+
+[secretplacefaith.com](https://www.secretplacefaith.com/post/exploring-the-depths-of-psalm-139-17-bible-lesson-understanding-god-s-thoughts-about-us?utm_source=chatgpt.com)
+
+**Heading: A Word for Today**
+
+**Introduction:**
+
+Take a moment each day to pause, reflect and find encouragement in the Word of God.
+
+### **Daily verse display**
+
+Example:
+
+# ***“The Lord is my shepherd; I shall not want.”***
+
+**Psalm 23:1**
+
+A reminder that God provides guidance, care and strength throughout our journey.
+
+Features:
+
+- Today's verse.
+- Short explanation.
+- Reflection of the day.
+- Related Bible chapter.
+- Previous daily verses.
+- Share verse.
+- Copy verse.
+- Admin-controlled scheduling.
+
+## **Page 13 – Prayers (additional)**
+
+**URL:** `/prayers`
+
+[Praying God's Will Through Prayer — NASB 1995](https://images.openai.com/static-rsc-4/8Jrfax5rFvwJGG1m0M_-q0zxxonQkWL2SM6sVXpHqNlFU_Q4U4Zlg734rGB0iRI3K5cKxK6j0nYXb5OHtDrUTkLis2RgPWsfAeWKTXzHVdA254I0mJGwXnDAB70n5wZgxaNVzygni1KUQxa4eeRB3s_bkDaVtUBhfAWzlr8dQZ0?purpose=inline)
+
+[prayinggodswill.com](https://prayinggodswill.com/?utm_source=chatgpt.com)
+
+**Heading: A Place for Prayer and Reflection**
+
+**Introduction:**
+
+Prayer is an opportunity to speak with God, express gratitude, seek guidance and find strength during difficult moments.
+
+Explore prayers inspired by Christian faith and Scripture.
+
+### **Prayer categories**
+
+- Morning Prayers
+- Evening Prayers
+- Prayers for Healing
+- Prayers for Family
+- Prayers for Strength
+- Prayers for Forgiveness
+- Prayers of Thanksgiving
+- Prayers for Peace
+
+### **Example prayer**
+
+**A Prayer for Guidance**
+
+Heavenly Father,
+
+Guide our thoughts, words and actions today. Help us to walk in truth, show kindness to others and remain faithful through every challenge.
+
+Give us wisdom when we face difficult decisions and courage when the path ahead seems uncertain.
+
+May Your Word be a light to our steps and Your love shape the way we live.
+
+In Jesus' name, Amen.
+
+## **Page 14 – Videos (additional)**
+
+**URL:** `/videos`
+
+[Christian New Year YouTube Ideas](https://images.openai.com/static-rsc-4/Qkrraw-K4npuM6m5-RMiEX-xpt96hB_oWTlIAFuvCU41lpdb7m3lxmhaStPtgByz7M94Z3TTXJdE-2YNC2AKeWboMx-CLxHXB8jkyEwRjy2GADLESskcMwpYl3d3KB8xQdR1WRhJi4QIFpoiJ2Fh_IxkNHSPE925A_skyYdUiiY?purpose=inline)
+
+[christianlivingblog.com](https://www.christianlivingblog.com/2026/01/christian-new-year-youtube-ideas.html?utm_source=chatgpt.com)
+
+**Heading: Watch, Listen and Reflect**
+
+**Introduction:**
+
+Explore Christian teachings, biblical explanations, inspirational messages and reflections through video.
+
+### **Video categories**
+
+- Bible Teachings
+- Christian Reflections
+- Inspirational Messages
+- Bible Stories
+- Prayer and Worship
+- Discussions and Questions
+
+### **Video page features**
+
+- Video thumbnail.
+- Video title.
+- Description.
+- Category.
+- Publication date.
+- Duration.
+- Related articles.
+- Related videos.
+- Share option.
+
+Videos should support direct upload or approved video hosting embeds, depending on the admin's choice.
+
+## **Page 15 – Communities (additional)**
+
+**URL:** `/groups`
+
+[Study The Word - Bible Study Management Made Simple](https://images.openai.com/static-rsc-4/YlLQUTWpqE-brM1x4lS0VnmRoi1eYNO1NjFb2fowLy-uWJrXWJoMMihTS0FPx2Kb2CU6vgFgNg1yKkooKATV8zaVTJukCuZFVo84oeYklLoE3xEmEBcpNZ-NFQLEWvH1EX729USu3rTExOwgXOqaBfbTj6pXffM2bfBQv4lAfzg?purpose=inline)
+
+[studytheword.app](https://studytheword.app/?utm_source=chatgpt.com)
+
+**Heading: Grow Together in Faith**
+
+**Introduction:**
+
+Faith grows through learning, reflection and meaningful fellowship.
+
+Communities provide a space for readers to share their thoughts, discuss biblical topics and encourage one another.
+
+### **Suggested groups**
+
+- Bible Study Community
+- Christian Questions and Answers
+- Prayer and Encouragement
+- Scripture Reflection
+- Christian Poetry and Writing
+
+### **Features**
+
+- Group description.
+- Group members.
+- Discussion posts.
+- Group announcements.
+- Admin moderation.
+- Join / Leave group.
+- Report inappropriate content.
+
+Community access should require reader registration and moderation.
+
+## **Page 16 – Contact Us**
+
+**URL:** `/contact`
+
+[Formentera en 1 jour depuis Ibiza : guide local | Hostal Boutique en San Antonio, Ibiza](https://images.openai.com/static-rsc-4/ZHPhn1IACkF7nYmPiVVftd9hLmRia-8hQ3SwEheBZQiJqXKhrlsRA_Vl0ns-h4uNhbPFnP6kklC4haorJD0BmJj1sdj-i5Fgn6k9hIacTdJclgVDp6WJLjocrfx-IHvVrXxAIoE5H_hulWTtNmFMh347lu_f8oTfHkSRhpAqgZs?purpose=inline)
+
+[hostalrosell.com](https://hostalrosell.com/fr_FR/blog/formentera-en-un-dia?utm_source=chatgpt.com)
+
+**Heading: Get in Touch**
+
+**Introduction:**
+
+We would love to hear from you.
+
+Whether you have a question about an article, wish to share a reflection, have a suggestion or want to contribute to Light House, feel free to contact us.
+
+### **Contact details**
+
+- General enquiries: info\@lighthousekeyes.com
+- Writing and contributions: writeto\@lighthousekeyes.com
+
+### **Contact form**
+
+- Full Name
+- Email Address
+- Subject
+- Message
+
+Button: Send Message
+
+Display a confirmation after successful submission.
+
+## **Page 17 – Privacy Policy**
+
+**URL:** `/privacy-policy`
+
+The existing Wix template should be replaced.
+
+The new policy should explain:
+
+1. Information collected from visitors.
+2. Account registration information.
+3. Contact form submissions.
+4. Comments and community interactions.
+5. Cookies and analytics.
+6. Newsletter subscriptions.
+7. How information is used.
+8. Data retention and deletion.
+9. Third-party services.
+10. Security measures.
+11. Children's privacy.
+12. User privacy rights.
+13. Contact information for privacy enquiries.
+
+The final legal wording must reflect the actual services and infrastructure used. It should be reviewed before publishing.
+
+## **Page 18 – Accessibility Statement**
+
+**URL:** `/accessibility-statement`
+
+**Heading: Accessibility at Light House**
+
+We believe that everyone should be able to explore and engage with the content published on Light House.
+
+We aim to make our website accessible and easy to navigate for people with different abilities and browsing needs.
+
+### **Accessibility commitments**
+
+- Clear headings and readable text.
+- Keyboard-friendly navigation.
+- Alternative text for meaningful images.
+- Sufficient color contrast.
+- Accessible forms and labels.
+- Responsive layouts.
+- Captions or transcripts for applicable videos.
+
+Visitors can report accessibility issues through info\@lighthousekeyes.com.
+
+This statement should be updated with the actual accessibility measures and review date.
+
+## **Page 19 – Reader Login and Registration**
+
+**URLs:** `/login` and `/register`
+
+[BibleProject](https://images.openai.com/static-rsc-4/rQTPgWqGqOxclFMylZP6TTOZ1l8IR6ItIP790Mny2ooLaynBHKmo6vEUIuEzzyiysAqDYc8jVoPqreTvcDTVlmOmp8xLOMS7RJG3X9GYtw8Dnl3HRLJkrLLvPGsCIreZe52ABJfAOU-Bev6848S_sf5HY9ZYM-P5iMkvwcoBrUA?purpose=inline)
+
+[jeremyspingath.com](https://www.jeremyspingath.com/project/bibleproject?utm_source=chatgpt.com)
+
+### **Login page**
+
+**Welcome Back**
+
+Continue exploring biblical reflections, articles and spiritual resources.
+
+Fields:
+
+- Email address
+- Password
+- Remember me
+- Forgot password?
+
+Button: Sign In
+
+Link: Don't have an account? Create Account.
+
+### **Registration page**
+
+**Join the Light House Community**
+
+Create an account to save articles, participate in discussions and follow your reading journey.
+
+Fields:
+
+- Full Name
+- Email Address
+- Password
+- Confirm Password
+- Accept Terms and Privacy Policy
+
+Button: Create Account
+
+## **Page 20 – Reader Profile**
+
+**URL:** `/profile`
+
+Sections:
+
+- Profile information.
+- Profile picture.
+- Saved articles.
+- Reading history.
+- Published comments.
+- Joined communities.
+- Account settings.
+- Change password.
+- Delete account.
+
+Only the logged-in user should be able to access their profile.
+
+# **4. Original article content – preservation requirements**
+
+The existing ten articles must be imported and retained.
+
+Pasted text.txt
+
+| #  | Original article                                                  | Category      |
+| -- | ----------------------------------------------------------------- | ------------- |
+| 1  | The Restoration                                                   | Inspirational |
+| 2  | Jesus the Great Warrior                                           | Inspirational |
+| 3  | The Banality of Evil in JESUS' Execution Saves Us                 | Wisdom        |
+| 4  | DANCING CHRIST: The way of Sufies, Bauls......                    | Wisdom        |
+| 5  | Judas' Redemption through Judah                                   | Healing       |
+| 6  | Prophecy: An advance given by God – A Line of Credit for the Poor | Healing       |
+| 7  | Remnant Sojourner                                                 | Society       |
+| 8  | The Creation Within                                               | Faith         |
+| 9  | On Psalm 88, Jonah, and Jesus — A Cry from the Depths             | Poetic Psalms |
+| 10 | A Poem of Praise                                                  | Poetic Psalms |
+
+For every original article, preserve:
+
+- Original title.
+- Original author.
+- Original publication date.
+- Original category.
+- Original subheadings.
+- Original article body.
+- Original scripture references.
+- Original images, if available and authorized for reuse.
+
+Do not silently replace original article text with AI-generated text.
+
+For the new articles, the admin can create content independently.
+
+# **5. Admin panel – complete functionality**
+
+[I Built a CMS for the Age of Agents  - by Jon Radoff](https://images.openai.com/static-rsc-4/ZcOLTgi32GEkVjqIBVSm2vYFmXY4dlHPGsVLhqb8ZDNY8wpU4UXoAeITae-odgVDIKt1Te2eWZuoEZ3YhbaTN_UdwlmTT-gZs4ZS-BBzWYPlthwzvqK4_ENKtzfnqUwoMVhQ9RNCAyvX-fPo2jvtvgt_9gghaexH-qCSLZXaakg?purpose=inline)
+
+[meditations.metavert.io](https://meditations.metavert.io/p/i-built-a-cms-for-the-age-of-agents?utm_source=chatgpt.com)
+
+This is one of the most important parts of the application.
+
+We need a proper private CMS, not just a static admin dashboard.
+
+## **Admin login**
+
+**URL:** `/admin/login`
+
+# **Light House Admin**
+
+Secure content management access
+
+Username
+
+admin
+
+Password
+
+Secure password configured during setup
+
+Illustrative login layout, not a live login form.
+
+Initial login requirements:
+
+- Username: `admin`
+- Password: configure securely during initial installation.
+- Force password change at first login.
+- Store passwords using a secure password hashing algorithm such as Argon2id or bcrypt.
+- Never store passwords in frontend code or plain-text database fields.
+- Protect admin routes on the server.
+- Use secure sessions and logout.
+- Add login rate limiting.
+- Add password reset functionality.
+
+I recommend keeping the username `admin`, but not using the literal password `password` as a permanent credential. If that is intended as a temporary development credential, it must be changed before deployment.
+
+## **Admin dashboard**
+
+**URL:** `/admin/dashboard`
+
+Dashboard overview:
+
+## **Light House – Dashboard**
+
+# **10**
+
+Original articles
+
+# **7**
+
+Original categories
+
+# **0**
+
+Videos uploaded
+
+# **0**
+
+Pending comments
+
+Illustrative initial dashboard values, not live website statistics.
+
+Dashboard sections:
+
+- Total published articles.
+- Draft articles.
+- Scheduled articles.
+- Total categories.
+- Total uploaded videos.
+- Total registered users.
+- Pending comments.
+- Recent activity.
+- Recently published content.
+- Quick Create Article button.
+- Quick Upload Video button.
+
+## **Admin module 1 – Article management**
+
+**URL:** `/admin/articles`
+
+The admin should be able to:
+
+- Create new articles.
+- Edit existing articles.
+- Delete articles.
+- Save drafts.
+- Publish immediately.
+- Schedule publishing.
+- Select categories.
+- Select authors.
+- Upload featured images.
+- Add multiple images within articles.
+- Add headings and subheadings.
+- Insert Bible verses and references.
+- Add links and embedded videos.
+- Set featured articles.
+- Add related articles.
+- Preview before publishing.
+- Manage article SEO.
+- Restore deleted articles from trash.
+
+### **Article editor**
+
+[Blog CMS — Article Page Builder UI by Endi  on Dribbble](https://images.openai.com/static-rsc-4/qotRY1Al0hwdsGE77fe93eU1NwU-ysv19pHfQpbeVhzAFISGtqH3bHog-p0c-bGsAndRSUGE5RW_9nhACuiVnsqYxZ03JTz7EiIC8t8vyLbWOsdSliqII3smumFnGnS5W6DwdvQ07tU1BmK3kA6ZIAt-jF_7pAr0ipEz1p_tOX4?purpose=inline)
+
+[dribbble.com](https://dribbble.com/shots/26453356-Blog-CMS-Article-Page-Builder-UI?utm_source=chatgpt.com)
+
+Article creation fields:
+
+| Field             | Purpose                       |
+| ----------------- | ----------------------------- |
+| Article Title     | Main heading                  |
+| URL Slug          | SEO-friendly URL              |
+| Short Description | Article summary               |
+| Category          | Article category              |
+| Author            | Author name                   |
+| Featured Image    | Main article photograph       |
+| Article Content   | Full rich text editor         |
+| Bible References  | Scripture references          |
+| Related Articles  | Suggested reading             |
+| SEO Title         | Search title                  |
+| SEO Description   | Search description            |
+| Publication Date  | Publish date                  |
+| Status            | Draft / Published / Scheduled |
+
+The editor should support bold, italic, lists, blockquotes, headings, image insertion, hyperlinks and video embeds.
+
+## **Admin module 2 – Video management**
+
+**URL:** `/admin/videos`
+
+[VOD Solution | Video On Demand Platform | VOD Software](https://images.openai.com/static-rsc-4/_4D7yZnLx0j3kGMlwfdBXIRpUYmmbnrFMVIcfoO77yiQySLLnsnOSuv1qtW-86uZ8cwr6PmvJ5doZaL1JMsfQyaVQcKNpGLOFxsmtq7ojXJiK66Y8l66vGxFBlw00Qzu36f3f1ZLJD7TkReDym8-dwvZfXZO7hQ5k2nRQKnoCug?purpose=inline)
+
+[vplayed.com](https://www.vplayed.com/video-on-demand-platform.php?utm_source=chatgpt.com)
+
+Admin functionality:
+
+- Upload videos.
+- Add video title.
+- Add description.
+- Select video category.
+- Upload video thumbnail.
+- Add video URL.
+- Set video duration.
+- Add publication date.
+- Set featured videos.
+- Publish or unpublish.
+- Edit and delete videos.
+- Add related articles.
+
+Supported sources:
+
+- MP4 direct uploads.
+- YouTube embeds.
+- Vimeo embeds.
+- Other approved video hosting URLs.
+
+For large video files, use object storage or a dedicated video hosting provider instead of storing them directly in the application database.
+
+## **Admin module 3 – Image management**
+
+**URL:** `/admin/media`
+
+Features:
+
+- Upload images.
+- Generate images using AI.
+- Add image title and description.
+- Add image alt text.
+- Organize into folders.
+- Search images.
+- Reuse existing images.
+- Replace images.
+- Delete unused images.
+
+## **Admin module 4 – Categories**
+
+**URL:** `/admin/categories`
+
+Manage:
+
+- Category name.
+- Description.
+- Category image.
+- URL slug.
+- Display order.
+- Featured status.
+- SEO title.
+- SEO description.
+
+The original seven categories must be available by default.
+
+## **Admin module 5 – Bible verses and prayers**
+
+**URL:** `/admin/bible-resources`
+
+- Add Bible verses.
+- Edit Bible verses.
+- Schedule daily verses.
+- Add explanations.
+- Add prayers.
+- Categorize prayers.
+- Feature selected resources.
+- Schedule publication.
+
+## **Admin module 6 – Comments and community moderation**
+
+**URL:** `/admin/comments`
+
+- View submitted comments.
+- Approve comments.
+- Reject comments.
+- Delete comments.
+- Block spam.
+- Manage reported comments.
+- Manage user discussions.
+
+## **Admin module 7 – User management**
+
+**URL:** `/admin/users`
+
+- View registered users.
+- Search users.
+- View profiles.
+- Suspend accounts.
+- Reactivate accounts.
+- Remove accounts.
+- Assign roles.
+
+Suggested roles:
+
+| Role        | Permissions                              |
+| ----------- | ---------------------------------------- |
+| Super Admin | Full system access                       |
+| Admin       | Content and user management              |
+| Editor      | Create, edit and publish content         |
+| Author      | Create and manage own drafts             |
+| Reader      | Read and interact with permitted content |
+
+## **Admin module 8 – Website settings**
+
+**URL:** `/admin/settings`
+
+- Website name.
+- Website logo.
+- Website tagline.
+- Contact email addresses.
+- Social media links.
+- Homepage featured content.
+- Newsletter settings.
+- SEO defaults.
+- Footer settings.
+- Privacy and legal information.
+- Analytics integration.
+
+# **6. AI-generated images – mandatory requirement**
+
+Photorealistic images only
+
+I want to make this a strict development requirement for Google AI Studio.
+
+We should not use vector illustrations, SVG illustrations, cartoon graphics, flat illustrations, clipart or generic AI-looking icons as website photographs.
+
+[Portland Waves by Chris Ward | Fstoppers](https://images.openai.com/static-rsc-4/HY_fVHMeR2f538A3MMVWlIUBQm-NQ30cxvMYyz_P7wyAqMBxSL6m6e1dxFabR2neVbDwKkVWP6Yz-HYb51y7p5YuD1R34sw_cUpWs0ohUa-KtVvRGTKcAdSwg0tCZERwundHmnxfbBYA2KP5p_LHh9tuyPIa9KXoE45Y0_OCLfk?purpose=inline)
+
+**Correct: Realistic photography**
+
+Use this style
+
+[Lighthouse](https://images.openai.com/static-rsc-4/9ounJ4oKUCfYvK8-30h_scB-YuF5fdhumxp33tuo6R747ajB4FApNuBXaLuuSwooFxC4rktxU7G0PZ-hXAUhlHFvv1k2WlHADqVxtO83jOzFhnkgnSDWD9veTtbYITft30vpl9Ndr19_rX_swLvLOdVuj_jd2SdCXN5FTwXT0dCcRbRiWTq9dG-69Tzyck0v?purpose=inline)
+
+**Incorrect: Vector illustration**
+
+Do not use
+
+### **Google AI Studio image generation**
+
+The application should use an image generation model available through Google's supported image-generation API.
+
+The AI should generate appropriate photographic images for:
+
+1. Homepage hero.
+2. About Us.
+3. Every article category.
+4. Individual article featured images.
+5. Bible study pages.
+6. Daily Bible verses.
+7. Prayer pages.
+8. Video thumbnails.
+9. Community pages.
+10. Other relevant content sections.
+
+### **Image generation workflow**
+
+1. **Admin selects Generate Image**
+
+   From the article editor or media library.
+2. **AI prepares image prompt**
+
+   Uses article title, content and category.
+3. **Google image model generates image**
+
+   Generates a photorealistic raster image.
+4. **Preview generated image**
+
+   Admin can regenerate or approve.
+5. **Save to media library**
+
+   Store image and metadata.
+6. **Attach to article**
+
+   Automatically use it as the featured image or insert it into the article.
+
+### **Image generation prompt example**
+
+For an article called "The Restoration":
+
+Create a highly realistic cinematic photograph depicting the ancient Second Temple in Jerusalem during its restoration period. Show ancient stone architecture, historical surroundings, warm golden sunlight, natural atmospheric lighting, realistic historical details and professional editorial photography quality. The scene should communicate restoration, hope, faith and divine promise. No text, no typography, no logos, no cartoon style, no vector illustrations, no graphic design.
+
+&#x20;Copy prompt
+
+**Important:** Google AI Studio should not generate a new image on every website visit. Images should be generated when requested, approved by the admin and saved for reuse. This also controls API costs.
+
+# **7. Technical development architecture**
+
+For this project, I recommend a full-stack application rather than a frontend-only prototype.
+
+| Component        | Recommendation                               |
+| ---------------- | -------------------------------------------- |
+| Development      | Google AI Studio                             |
+| Frontend         | React + TypeScript                           |
+| Styling          | Tailwind CSS                                 |
+| Backend          | Node.js + Express                            |
+| Database         | MySQL                                        |
+| Authentication   | Secure session-based admin authentication    |
+| Image generation | Google Gemini image generation API           |
+| Image storage    | Cloud/object storage                         |
+| Video storage    | Object storage or video hosting              |
+| SEO              | Server-rendered or pre-rendered public pages |
+| Deployment       | Your VPS or supported hosting                |
+
+### **Suggested database tables**
+
+1. `admins`
+2. `users`
+3. `roles`
+4. `articles`
+5. `categories`
+6. `article_images`
+7. `media`
+8. `videos`
+9. `video_categories`
+10. `bible_verses`
+11. `prayers`
+12. `comments`
+13. `communities`
+14. `community_members`
+15. `questions`
+16. `newsletter_subscribers`
+17. `contact_messages`
+18. `article_views`
+19. `saved_articles`
+20. `site_settings`
+21. `audit_logs`
+
+The Google API key, database credentials and admin secrets must stay on the backend. They must never be exposed in browser JavaScript.
+
+# **8. Final development requirements for Google AI Studio**
+
+I recommend giving Google AI Studio the project in phases rather than asking it to generate the entire application in one attempt.
+
+## **Development roadmap**
+
+1. **Phase 1 – Website foundation**
+   - Project setup.
+   - Database structure.
+   - Global navigation.
+   - Footer.
+   - Responsive layout.
+   - Homepage.
+   - About Us.
+2. **Phase 2 – Blog system**
+   - All Posts.
+   - Seven original categories.
+   - Individual article pages.
+   - Original article migration.
+   - Search and filters.
+   - Related articles.
+3. **Phase 3 – Admin authentication and CMS**
+   - Secure admin login.
+   - Dashboard.
+   - Article creation and editing.
+   - Categories.
+   - Rich text editor.
+   - Publishing and scheduling.
+4. **Phase 4 – Media and AI generation**
+   - Media library.
+   - Google AI image generation.
+   - Photorealistic image generation.
+   - Image upload and approval.
+   - Video upload and management.
+5. **Phase 5 – Christian resources**
+   - Bible Study.
+   - Daily Bible Verse.
+   - Prayers.
+   - Videos.
+   - Questions and Answers.
+6. **Phase 6 – Community and accounts**
+   - Reader registration.
+   - Login.
+   - Reader profiles.
+   - Saved articles.
+   - Comments.
+   - Communities.
+7. **Phase 7 – Finalization**
+   - SEO.
+   - Security testing.
+   - Mobile testing.
+   - Image optimization.
+   - Performance.
+   - Deployment.
+
+# **9. Master prompt for Google AI Studio**
+
+This is the main project instruction to use when starting the application. It establishes the requirements and prevents Google AI Studio from creating just a static frontend.
+
+# PROJECT: LIGHTHOUSE KEYES – CHRISTIAN CONTENT PLATFORM
+
+## 1. Project Overview
+
+Develop a complete, professional, full-stack Christian content publishing website called Light House / Lighthouse Keyes.
+
+Reference website:\
+[https://www.lighthousekeyes.com/](https://www.lighthousekeyes.com/)
+
+Original tagline:\
+"Where the Word Sparks Dialogue"
+
+The new website must preserve the identity, purpose, original categories, article titles, authors, dates and existing content of the original website while introducing additional Christian resources and modern functionality.
+
+This must be a fully functional application, not a static design or frontend prototype.
+
+## 2. Technology
+
+- React
+- TypeScript
+- Tailwind CSS
+- Node.js backend
+- Express API
+- MySQL database
+- Secure authentication
+- Google Gemini image generation API
+- Cloud/object storage for media
+
+Keep frontend, backend, database and API logic properly separated.
+
+## 3. Website Pages
+
+Create:
+
+1. Home
+2. About Us
+3. All Articles
+4. Inspirational
+5. Wisdom
+6. Healing
+7. Society
+8. Faith
+9. Poetic Psalms
+10. Questions
+11. Individual Article
+12. Bible Study
+13. Daily Bible Verse
+14. Prayers
+15. Videos
+16. Communities
+17. Contact Us
+18. Privacy Policy
+19. Accessibility Statement
+20. Login
+21. Registration
+22. Reader Profile
+
+## 4. Original Content Preservation
+
+Preserve the original seven categories and all ten existing articles.
+
+Original articles:
+
+- The Restoration
+- Jesus the Great Warrior
+- The Banality of Evil in JESUS' Execution Saves Us
+- DANCING CHRIST: The way of Sufies, Bauls......
+- Judas' Redemption through Judah
+- Prophecy: An advance given by God – A Line of Credit for the Poor
+- Remnant Sojourner
+- The Creation Within
+- On Psalm 88, Jonah, and Jesus — A Cry from the Depths
+- A Poem of Praise
+
+Preserve their original authors, publication dates, reading times, subheadings, subject matter and scripture references as documented.
+
+Do not invent original article text or replace original articles with generic AI-written content. Import original article bodies when available. Newly created content must be distinguishable from original material.
+
+## 5. Design Requirements
+
+Create a premium, modern Christian editorial website.
+
+Design direction:
+
+- Elegant and peaceful.
+- Professional editorial typography.
+- Lighthouse and ocean-inspired visual identity.
+- Deep navy, warm white and subtle gold accents.
+- Spacious layouts.
+- Beautiful photographic hero sections.
+- Premium article cards.
+- Consistent spacing.
+- Fully responsive desktop, tablet and mobile layouts.
+
+Avoid generic SaaS dashboard styling on public pages.
+
+## 6. Image Generation Requirements
+
+Use Google's supported image generation model through a secure backend integration.
+
+Generate realistic photographic images for the website.
+
+STRICTLY AVOID:
+
+- SVG illustrations.
+- Vector illustrations.
+- Cartoon graphics.
+- Flat illustrations.
+- Clipart.
+- Generic vector icons used as photographs.
+- Artificial-looking decorative graphics.
+
+Generate photorealistic images with realistic lighting, environments, architecture, people and objects.
+
+Images should be relevant to the page or article.
+
+Allow administrators to:
+
+- Generate images from article content.
+- Preview generated images.
+- Regenerate images.
+- Approve images.
+- Upload their own images.
+- Save images in the media library.
+- Attach images to articles.
+
+Do not generate images on every website visit. Generate, approve and store them.
+
+Use appropriate image dimensions, optimized formats and alt text.
+
+## 7. Admin Panel
+
+Create a completely separate and protected admin panel.
+
+Admin URL: /admin/login
+
+Initial administrator username: admin.
+
+Set a temporary initial password through a secure installation process and require a password change on first login.
+
+Never hardcode plaintext credentials in frontend code.
+
+Use secure password hashing, server-side session validation, protected admin APIs, rate limiting and secure logout.
+
+Admin dashboard modules:
+
+- Dashboard
+- Articles
+- Create Article
+- Categories
+- Featured Articles
+- Media Library
+- AI Image Generation
+- Videos
+- Bible Verses
+- Daily Verse
+- Prayers
+- Comments
+- Questions
+- Communities
+- Users
+- SEO
+- Website Settings
+- Admin Security
+
+## 8. Article Management
+
+Provide a rich-text editor.
+
+Support:
+
+- Article title
+- URL slug
+- Short description
+- Featured image
+- Article content
+- Headings
+- Subheadings
+- Lists
+- Blockquotes
+- Images
+- Bible references
+- Video embeds
+- Author
+- Category
+- Related articles
+- SEO title
+- SEO description
+- Draft status
+- Published status
+- Scheduled publication
+
+Include preview, save draft, publish, schedule, edit and delete functionality.
+
+## 9. Video Management
+
+Administrators must be able to upload videos or add supported external video URLs.
+
+Provide:
+
+- Title
+- Description
+- Thumbnail
+- Category
+- Duration
+- Publication date
+- Featured status
+- Related articles
+- Publish/unpublish controls
+
+Use suitable media storage for large video files.
+
+## 10. Reader Accounts
+
+Implement:
+
+- Registration
+- Login
+- Logout
+- Password reset
+- Reader profiles
+- Saved articles
+- Reading history
+- Comments
+- Community membership
+
+Protect user information and private account routes.
+
+## 11. Database and Backend
+
+Create proper relational database tables for users, admins, roles, articles, categories, media, videos, Bible verses, prayers, comments, communities, newsletter subscriptions, contact messages, saved articles, site settings and audit logs.
+
+Use server-side validation and authorization.
+
+Do not expose database credentials or Google API keys to the browser.
+
+Use secure file uploads and validate file types and sizes.
+
+## 12. Development Approach
+
+Build the application in phases.
+
+First establish the project architecture, database and reusable layout components.
+
+Then build the public website, blog engine, admin authentication, CMS, AI image generation, video management and additional resources.
+
+Do not leave buttons non-functional.
+
+Do not use fake dashboard statistics in production.
+
+Do not use hardcoded article data as the permanent CMS.
+
+All website content must be manageable through the admin panel.
+
+Before finishing, test authentication, CRUD operations, media uploads, publishing, search, responsive layouts, API security and database persistence.
+
+Deliver a complete working application with setup instructions, environment variables, database migrations and deployment documentation.
+
+## **10. My final recommendation**
+
+There are three things we should prioritize above everything else:
+
+1. **Original content preservation:** Lighthouse Keyes already has a distinct writing style and original theological reflections. We should retain its actual articles rather than replace them with generic Christian content.
+2. **A proper CMS:** The owner should be able to publish a complete article, generate its featured photograph, upload videos and manage the entire website through the admin panel.
+3. **A premium photographic design:** Every page should feel like a professional Christian editorial publication, with realistic AI-generated photography rather than vector graphics.
+
+One important implementation detail: Google AI Studio can help build the application, but the deployed application will need its own backend, database, storage and configured Google API credentials. The AI Studio development environment itself is not the production CMS or permanent media storage.
+
+**Next step:** We should start with Phase 1 and Phase 2, using the original ten articles as our initial content dataset. Then build the admin panel so all subsequent content can be managed without changing the source code.

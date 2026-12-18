@@ -1,0 +1,398 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Startup connection check document
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'rishisaran7867@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidArticle(data) {
+      return data.keys().hasAll(['title', 'slug', 'excerpt', 'content', 'category', 'author', 'publishedDate', 'readTime', 'status'])
+        && data.keys().hasOnly([
+          'title', 'slug', 'excerpt', 'content', 'category', 'author',
+          'publishedDate', 'readTime', 'imageUrl', 'scriptureRefs',
+          'subheadings', 'isOriginal', 'featured', 'status', 'views', 'updatedAt'
+        ])
+        && isValidString(data.title, 2, 180)
+        && isValidString(data.slug, 2, 180)
+        && isValidString(data.excerpt, 5, 600)
+        && isValidString(data.content, 10, 40000)
+        && data.category in ['Inspirational', 'Wisdom', 'Healing', 'Society', 'Faith', 'Poetic Psalms', 'Questions']
+        && isValidString(data.author, 2, 100)
+        && isValidString(data.publishedDate, 4, 40)
+        && isValidString(data.readTime, 2, 40)
+        && data.status in ['published', 'draft', 'scheduled']
+        && (!('imageUrl' in data) || isValidString(data.imageUrl, 0, 1500))
+        && (!('isOriginal' in data) || data.isOriginal is bool)
+        && (!('featured' in data) || data.featured is bool)
+        && (!('views' in data) || (data.views is number && data.views >= 0))
+        && (!('scriptureRefs' in data) || (data.scriptureRefs is list && data.scriptureRefs.size() <= 20))
+        && (!('subheadings' in data) || (data.subheadings is list && data.subheadings.size() <= 25));
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'description', 'order'])
+        && data.keys().hasOnly(['name', 'slug', 'description', 'imageUrl', 'order', 'featured', 'updatedAt'])
+        && isValidString(data.name, 2, 80)
+        && isValidString(data.slug, 2, 80)
+        && isValidString(data.description, 2, 400)
+        && data.order is number
+        && (!('imageUrl' in data) || isValidString(data.imageUrl, 0, 1500))
+        && (!('featured' in data) || data.featured is bool);
+    }
+
+    function isValidDailyVerse(data) {
+      return data.keys().hasAll(['reference', 'text', 'reflection', 'scheduledDate'])
+        && data.keys().hasOnly(['reference', 'text', 'reflection', 'chapterSummary', 'scheduledDate', 'isToday', 'updatedAt'])
+        && isValidString(data.reference, 2, 100)
+        && isValidString(data.text, 5, 1000)
+        && isValidString(data.reflection, 5, 2000)
+        && isValidString(data.scheduledDate, 4, 40)
+        && (!('chapterSummary' in data) || isValidString(data.chapterSummary, 0, 1000))
+        && (!('isToday' in data) || data.isToday is bool);
+    }
+
+    function isValidPrayer(data) {
+      return data.keys().hasAll(['title', 'category', 'body'])
+        && data.keys().hasOnly(['title', 'category', 'body', 'scriptureRef', 'featured', 'updatedAt'])
+        && isValidString(data.title, 2, 140)
+        && isValidString(data.category, 2, 80)
+        && isValidString(data.body, 10, 4000)
+        && (!('scriptureRef' in data) || isValidString(data.scriptureRef, 0, 120))
+        && (!('featured' in data) || data.featured is bool);
+    }
+
+    function isValidVideo(data) {
+      return data.keys().hasAll(['title', 'description', 'category', 'videoUrl', 'published'])
+        && data.keys().hasOnly(['title', 'description', 'category', 'videoUrl', 'thumbnailUrl', 'duration', 'publishedDate', 'featured', 'published', 'updatedAt'])
+        && isValidString(data.title, 2, 160)
+        && isValidString(data.description, 2, 1500)
+        && isValidString(data.category, 2, 80)
+        && isValidString(data.videoUrl, 4, 1500)
+        && data.published is bool
+        && (!('thumbnailUrl' in data) || isValidString(data.thumbnailUrl, 0, 1500))
+        && (!('duration' in data) || isValidString(data.duration, 0, 30))
+        && (!('publishedDate' in data) || isValidString(data.publishedDate, 0, 40))
+        && (!('featured' in data) || data.featured is bool);
+    }
+
+    function isValidCommunity(data) {
+      return data.keys().hasAll(['name', 'description', 'topic'])
+        && data.keys().hasOnly(['name', 'description', 'topic', 'memberCount', 'announcement', 'updatedAt'])
+        && isValidString(data.name, 2, 120)
+        && isValidString(data.description, 2, 800)
+        && isValidString(data.topic, 2, 100)
+        && (!('memberCount' in data) || (data.memberCount is number && data.memberCount >= 0))
+        && (!('announcement' in data) || isValidString(data.announcement, 0, 600));
+    }
+
+    function isValidCommunityPost(data) {
+      return data.keys().hasAll(['authorUid', 'authorName', 'body', 'createdAt'])
+        && data.keys().hasOnly(['authorUid', 'authorName', 'body', 'createdAt'])
+        && data.authorUid == request.auth.uid
+        && isValidString(data.authorName, 1, 100)
+        && isValidString(data.body, 2, 2000)
+        && isValidString(data.createdAt, 4, 60);
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['articleId', 'authorUid', 'authorName', 'body', 'status', 'createdAt'])
+        && data.keys().hasOnly(['articleId', 'articleTitle', 'authorUid', 'authorName', 'body', 'status', 'createdAt'])
+        && isValidId(data.articleId)
+        && isValidString(data.authorUid, 2, 128)
+        && isValidString(data.authorName, 1, 100)
+        && isValidString(data.body, 2, 2000)
+        && data.status in ['pending', 'approved', 'rejected']
+        && isValidString(data.createdAt, 4, 60)
+        && (!('articleTitle' in data) || isValidString(data.articleTitle, 0, 180));
+    }
+
+    function isValidQuestion(data) {
+      return data.keys().hasAll(['name', 'category', 'question', 'status', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'category', 'question', 'answer', 'status', 'createdAt'])
+        && isValidString(data.name, 2, 100)
+        && (!('email' in data) || isValidString(data.email, 0, 160))
+        && isValidString(data.category, 2, 80)
+        && isValidString(data.question, 5, 2000)
+        && (!('answer' in data) || isValidString(data.answer, 0, 8000))
+        && data.status in ['pending', 'answered']
+        && isValidString(data.createdAt, 4, 60);
+    }
+
+    function isValidMedia(data) {
+      return data.keys().hasAll(['title', 'altText', 'url', 'source'])
+        && data.keys().hasOnly(['title', 'altText', 'folder', 'url', 'source', 'createdAt'])
+        && isValidString(data.title, 2, 140)
+        && isValidString(data.altText, 2, 300)
+        && isValidString(data.url, 4, 400000)
+        && data.source in ['editorial', 'ai-generated', 'uploaded']
+        && (!('folder' in data) || isValidString(data.folder, 0, 80))
+        && (!('createdAt' in data) || isValidString(data.createdAt, 0, 60));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role'])
+        && data.keys().hasOnly(['uid', 'displayName', 'bio', 'role', 'savedArticleIds', 'joinedCommunityIds', 'updatedAt'])
+        && data.uid == userId
+        && isValidString(data.displayName, 1, 100)
+        && (!('bio' in data) || isValidString(data.bio, 0, 400))
+        && data.role in ['reader', 'author', 'editor', 'admin']
+        && (!('savedArticleIds' in data) || (data.savedArticleIds is list && data.savedArticleIds.size() <= 100))
+        && (!('joinedCommunityIds' in data) || (data.joinedCommunityIds is list && data.joinedCommunityIds.size() <= 50));
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['email'])
+        && data.keys().hasOnly(['email', 'createdAt'])
+        && isValidString(data.email, 3, 160)
+        && (!('createdAt' in data) || isValidString(data.createdAt, 0, 60));
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'subject', 'message', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'subject', 'message', 'createdAt'])
+        && isValidString(data.name, 2, 100)
+        && isValidString(data.email, 5, 160)
+        && isValidString(data.subject, 2, 180)
+        && isValidString(data.message, 5, 4000)
+        && isValidString(data.createdAt, 4, 60);
+    }
+
+    function isValidNewsletter(data) {
+      return data.keys().hasAll(['email', 'createdAt'])
+        && data.keys().hasOnly(['email', 'createdAt'])
+        && isValidString(data.email, 5, 160)
+        && isValidString(data.createdAt, 4, 60);
+    }
+
+    function isValidBibleStudy(data) {
+      return data.keys().hasAll(['testament', 'group', 'title', 'introduction', 'context', 'keyVerse'])
+        && data.keys().hasOnly(['testament', 'group', 'title', 'introduction', 'context', 'chapterHighlights', 'keyVerse', 'themes', 'reflectionQuestions', 'updatedAt'])
+        && data.testament in ['Old Testament', 'New Testament']
+        && isValidString(data.group, 2, 120)
+        && isValidString(data.title, 2, 140)
+        && isValidString(data.introduction, 5, 2500)
+        && isValidString(data.context, 2, 2000)
+        && isValidString(data.keyVerse, 4, 500)
+        && (!('chapterHighlights' in data) || (data.chapterHighlights is list && data.chapterHighlights.size() <= 30))
+        && (!('themes' in data) || (data.themes is list && data.themes.size() <= 20))
+        && (!('reflectionQuestions' in data) || (data.reflectionQuestions is list && data.reflectionQuestions.size() <= 20));
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['siteName', 'tagline', 'contactEmail'])
+        && data.keys().hasOnly(['siteName', 'tagline', 'contactEmail', 'submissionsEmail', 'featuredArticleSlug', 'bibleTranslation'])
+        && isValidString(data.siteName, 2, 100)
+        && isValidString(data.tagline, 2, 200)
+        && isValidString(data.contactEmail, 5, 160)
+        && (!('submissionsEmail' in data) || isValidString(data.submissionsEmail, 0, 160))
+        && (!('featuredArticleSlug' in data) || isValidString(data.featuredArticleSlug, 0, 180))
+        && (!('bibleTranslation' in data) || isValidString(data.bibleTranslation, 0, 120));
+    }
+
+    // Bible Study Guides
+    match /bibleStudies/{studyId} {
+      allow get: if isValidId(studyId);
+      allow list: if true;
+      allow create, update: if isValidId(studyId) && isAdmin() && isValidBibleStudy(incoming());
+      allow delete: if isValidId(studyId) && isAdmin();
+    }
+
+    // Articles
+    match /articles/{articleId} {
+      allow get: if isValidId(articleId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create, update: if isValidId(articleId) && isAdmin() && isValidArticle(incoming());
+      allow delete: if isValidId(articleId) && isAdmin();
+    }
+
+    // Categories
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create, update: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming());
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // Daily Verses
+    match /dailyVerses/{verseId} {
+      allow get: if isValidId(verseId);
+      allow list: if true;
+      allow create, update: if isValidId(verseId) && isAdmin() && isValidDailyVerse(incoming());
+      allow delete: if isValidId(verseId) && isAdmin();
+    }
+
+    // Prayers
+    match /prayers/{prayerId} {
+      allow get: if isValidId(prayerId);
+      allow list: if true;
+      allow create, update: if isValidId(prayerId) && isAdmin() && isValidPrayer(incoming());
+      allow delete: if isValidId(prayerId) && isAdmin();
+    }
+
+    // Videos
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId) && (existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create, update: if isValidId(videoId) && isAdmin() && isValidVideo(incoming());
+      allow delete: if isValidId(videoId) && isAdmin();
+    }
+
+    function isValidGuestOrSignedPost(data) {
+      return data.keys().hasAll(['authorUid', 'authorName', 'body', 'createdAt'])
+        && data.keys().hasOnly(['authorUid', 'authorName', 'body', 'createdAt'])
+        && (data.authorUid == 'guest' || (isSignedIn() && data.authorUid == request.auth.uid))
+        && isValidString(data.authorName, 1, 100)
+        && isValidString(data.body, 2, 2000)
+        && isValidString(data.createdAt, 4, 60);
+    }
+
+    // Communities & Posts
+    match /communities/{communityId} {
+      allow get: if isValidId(communityId);
+      allow list: if true;
+      allow create, update: if isValidId(communityId) && isAdmin() && isValidCommunity(incoming());
+      allow delete: if isValidId(communityId) && isAdmin();
+
+      match /posts/{postId} {
+        allow get: if isValidId(communityId) && isValidId(postId);
+        allow list: if isValidId(communityId);
+        allow create: if isValidId(communityId) && isValidId(postId)
+          && isValidGuestOrSignedPost(incoming())
+          && exists(/databases/$(database)/documents/communities/$(communityId));
+        allow delete: if isValidId(communityId) && isValidId(postId) && isAdmin();
+      }
+    }
+
+    // Comments
+    match /comments/{commentId} {
+      allow get: if isValidId(commentId) && (existing().status == 'approved' || isAdmin());
+      allow list: if existing().status == 'approved' || isAdmin();
+      allow create: if isValidId(commentId)
+        && isValidComment(incoming())
+        && (incoming().authorUid == 'guest' || (isSignedIn() && incoming().authorUid == request.auth.uid))
+        && incoming().status == 'pending';
+      allow update: if isValidId(commentId) && isAdmin() && isValidComment(incoming());
+      allow delete: if isValidId(commentId) && isAdmin();
+    }
+
+    // Questions
+    match /questions/{questionId} {
+      allow get: if isValidId(questionId) && (existing().status == 'answered' || isAdmin());
+      allow list: if existing().status == 'answered' || isAdmin();
+      allow create: if isValidId(questionId)
+        && isValidQuestion(incoming())
+        && incoming().status == 'pending';
+      allow update: if isValidId(questionId) && isAdmin() && isValidQuestion(incoming());
+      allow delete: if isValidId(questionId) && isAdmin();
+    }
+
+    // Media Library
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if true;
+      allow create, update: if isValidId(mediaId) && isAdmin() && isValidMedia(incoming());
+      allow delete: if isValidId(mediaId) && isAdmin();
+    }
+
+    // User Profiles & Split Private PII
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().role == 'reader';
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().uid == existing().uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'bio', 'savedArticleIds', 'joinedCommunityIds', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow create, update: if isValidId(userId) && isValidId(docId)
+          && (isOwner(userId) || isAdmin())
+          && isValidUserPrivate(incoming());
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // Admin roster
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    // Contact Messages
+    match /contactMessages/{msgId} {
+      allow create: if isValidId(msgId) && isValidContactMessage(incoming());
+      allow get, list, delete: if isAdmin();
+    }
+
+    // Newsletter Subscribers
+    match /newsletterSubscribers/{subId} {
+      allow create: if isValidId(subId) && isValidNewsletter(incoming());
+      allow get, list, delete: if isAdmin();
+    }
+
+    // Site Settings
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidSettings(incoming());
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+  }
+}

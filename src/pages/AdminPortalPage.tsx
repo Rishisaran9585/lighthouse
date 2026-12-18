@@ -1,0 +1,2030 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  BookMarked,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Database,
+  Eye,
+  FileText,
+  FolderOpen,
+  Image as ImageIcon,
+  Layers,
+  Lock,
+  LogOut,
+  MessageSquare,
+  Plus,
+  RefreshCw,
+  Settings as SettingsIcon,
+  Sparkles,
+  Sun,
+  Trash2,
+  Upload,
+  Video as VideoIcon,
+  X,
+} from 'lucide-react';
+import {
+  AppRoute,
+  ArticleRecord,
+  BibleBookStudy,
+  CategoryName,
+  CategoryRecord,
+  DailyVerseRecord,
+  MediaRecord,
+  PHOTOS,
+  PrayerRecord,
+  SiteSettingsRecord,
+  VideoRecord,
+} from '../data/lighthouseData';
+import { usePlatform } from '../context/PlatformContext';
+import { ADMIN_OWNER_EMAIL } from '../lib/firebase';
+
+interface AdminPortalProps {
+  onNavigate: (route: AppRoute, param?: string) => void;
+}
+
+type AdminTab =
+  | 'dashboard'
+  | 'articles'
+  | 'bible-study'
+  | 'daily-word'
+  | 'videos'
+  | 'prayers-cats'
+  | 'media'
+  | 'moderation'
+  | 'settings';
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-');
+}
+
+async function compressDataUrlForFirestore(dataUrl: string, maxChars = 280000): Promise<string> {
+  if (dataUrl.length <= maxChars && dataUrl.startsWith('data:image/jpeg')) {
+    return dataUrl;
+  }
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      let width = img.naturalWidth || 1200;
+      let height = img.naturalHeight || 900;
+      const maxDim = 1280;
+      if (width > maxDim || height > maxDim) {
+        const scale = maxDim / Math.max(width, height);
+        width = Math.round(width * scale);
+        height = Math.round(height * scale);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Canvas context unavailable'));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+
+      let quality = 0.84;
+      let output = canvas.toDataURL('image/jpeg', quality);
+      while (output.length > maxChars && quality > 0.35) {
+        quality -= 0.1;
+        output = canvas.toDataURL('image/jpeg', quality);
+      }
+      resolve(output);
+    };
+    img.onerror = () => reject(new Error('Unable to load image for compression'));
+    img.src = dataUrl;
+  });
+}
+
+export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
+  const {
+    isFirebaseAdmin,
+    adminToken,
+    isAdminSession,
+    setAdminToken,
+    signInAdminWithGoogle,
+    signOutAll,
+    articles,
+    categories,
+    bibleStudies,
+    dailyVerses,
+    prayers,
+    videos,
+    questions,
+    comments,
+    media,
+    settings,
+    contactMessages,
+    firestoreSeeded,
+    seedArchiveToFirestore,
+    saveArticle,
+    deleteArticle,
+    saveCategory,
+    saveBibleStudy,
+    deleteBibleStudy,
+    saveDailyVerse,
+    savePrayer,
+    saveVideo,
+    deleteVideo,
+    moderateComment,
+    answerQuestion,
+    addMediaAsset,
+    deleteMediaAsset,
+    saveSettings,
+  } = usePlatform();
+
+  // Auth status state
+  const [requiresSetup, setRequiresSetup] = useState<boolean | null>(null);
+  const [username, setUsername] = useState('admin');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+
+  // CMS Navigation & Feedback
+  const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
+  const [toast, setToast] = useState<string>('');
+  const [seeding, setSeeding] = useState(false);
+
+  // Article / Blog Editor State
+  const [editingArticle, setEditingArticle] = useState<ArticleRecord | null>(null);
+  const [previewArticleMode, setPreviewArticleMode] = useState(false);
+  const [seoSuggestion, setSeoSuggestion] = useState<{ seoTitle: string; seoDescription: string } | null>(null);
+  const [seoLoading, setSeoLoading] = useState(false);
+
+  // Bible Study Editor State
+  const [editingStudy, setEditingStudy] = useState<BibleBookStudy | null>(null);
+
+  // Media / AI Photo Studio State
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiAspectRatio, setAiAspectRatio] = useState<'4:3' | '16:9' | '3:2' | '1:1' | '3:4'>('4:3');
+  const [aiGeneratedPreview, setAiGeneratedPreview] = useState<string | null>(null);
+  const [aiMediaTitle, setAiMediaTitle] = useState('');
+  const [aiMediaAlt, setAiMediaAlt] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [mediaSearch, setMediaSearch] = useState('');
+
+  // Categories, Daily Word & Prayers State
+  const [editingCategory, setEditingCategory] = useState<CategoryRecord | null>(null);
+  const [newVerse, setNewVerse] = useState<DailyVerseRecord>({
+    id: `verse-${Date.now()}`,
+    reference: '',
+    text: '',
+    reflection: '',
+    chapterSummary: '',
+    scheduledDate: new Date().toISOString().slice(0, 10),
+    isToday: true,
+  });
+  const [newPrayer, setNewPrayer] = useState<PrayerRecord>({
+    id: `prayer-${Date.now()}`,
+    title: '',
+    category: 'Morning Prayers',
+    scriptureRef: '',
+    body: '',
+    featured: false,
+  });
+
+  // Video Editor State
+  const [editingVideo, setEditingVideo] = useState<VideoRecord | null>(null);
+
+  // Question Answering State
+  const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
+
+  // Settings & Password State
+  const [settingsForm, setSettingsForm] = useState<SiteSettingsRecord>(settings);
+  const [newAdminPass, setNewAdminPass] = useState('');
+  const [passNotice, setPassNotice] = useState('');
+
+  useEffect(() => {
+    setSettingsForm(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/status')
+      .then((res) => res.json())
+      .then((data: { requiresSetup?: boolean }) => {
+        if (active) setRequiresSetup(Boolean(data.requiresSetup));
+      })
+      .catch(() => {
+        if (active) setRequiresSetup(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3200);
+  };
+
+  const handleBootstrap = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    if (password.length < 8) {
+      setAuthError('Please choose a password of at least 8 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setAuthError('Passwords do not match.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const res = await fetch('/api/admin/bootstrap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      const data = (await res.json()) as { token?: string; error?: string };
+      if (!res.ok || !data.token) {
+        setAuthError(data.error || 'Could not initialize admin passcode.');
+        return;
+      }
+      setAdminToken(data.token);
+      setRequiresSetup(false);
+      setPassword('');
+      setConfirmPassword('');
+    } catch {
+      setAuthError('Network error initializing admin account.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleAdminPasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthBusy(true);
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = (await res.json()) as { token?: string; error?: string };
+      if (!res.ok || !data.token) {
+        setAuthError(data.error || 'Invalid admin credentials.');
+        return;
+      }
+      setAdminToken(data.token);
+      setPassword('');
+    } catch {
+      setAuthError('Unable to reach authentication server.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleGoogleOwnerLogin = async () => {
+    setAuthError('');
+    try {
+      await signInAdminWithGoogle();
+    } catch (err: unknown) {
+      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
+    }
+  };
+
+  const filteredMedia = useMemo(() => {
+    const q = mediaSearch.trim().toLowerCase();
+    if (!q) return media;
+    return media.filter(
+      (m) =>
+        m.title.toLowerCase().includes(q) ||
+        m.folder.toLowerCase().includes(q) ||
+        m.altText.toLowerCase().includes(q)
+    );
+  }, [media, mediaSearch]);
+
+  // --- ADMIN LOGIN PAGE AT /admin ---
+  if (!isAdminSession) {
+    return (
+      <div className="relative bg-[#163B59] text-white min-h-screen flex items-center justify-center px-6 py-16 overflow-hidden">
+        <img
+          src={PHOTOS.heroLighthouse}
+          alt="Lighthouse in desert earth overlooking open sea"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover opacity-20"
+        />
+        <div className="relative z-10 max-w-md w-full bg-[#12314A]/95 border border-[#D8C19B]/35 rounded-xl p-8 sm:p-10 space-y-6 shadow-2xl backdrop-blur-sm">
+          <div className="space-y-2 text-center">
+            <div className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#D8C19B]/15 text-[#D8C19B] mx-auto border border-[#D8C19B]/30">
+              <Lock className="w-5 h-5" />
+            </div>
+            <p className="text-[10px] uppercase tracking-[0.22em] text-[#D8C19B] font-semibold">
+              {settings.siteName} · Admin Portal
+            </p>
+            <h1 className="font-serif font-medium text-3xl text-white">
+              {requiresSetup ? 'Set Admin Passcode' : 'Administrator Sign In'}
+            </h1>
+            <p className="text-xs text-[#DCE7F0] leading-relaxed">
+              {requiresSetup
+                ? 'First-time setup: create your administrator passcode to unlock article, blog, video, Bible study, and daily word publishing.'
+                : 'Sign in with your administrator passcode or owner Google account to open the editorial studio.'}
+            </p>
+          </div>
+
+          {requiresSetup ? (
+            <form onSubmit={handleBootstrap} className="space-y-4">
+              <div>
+                <label className="block text-[11px] uppercase tracking-wider text-[#E9E0CE] mb-1">
+                  New Admin Passcode (min 8 chars)
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-md bg-[#0F273B] border border-[#D8C19B]/35 text-sm text-white focus:outline-none focus:border-[#D8C19B]"
+                  placeholder="Enter strong passcode"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] uppercase tracking-wider text-[#E9E0CE] mb-1">
+                  Confirm Passcode
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-md bg-[#0F273B] border border-[#D8C19B]/35 text-sm text-white focus:outline-none focus:border-[#D8C19B]"
+                  placeholder="Re-enter passcode"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={authBusy}
+                className="w-full py-3 rounded-md bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#E9E0CE] transition-colors disabled:opacity-60"
+              >
+                {authBusy ? 'Initializing...' : 'Initialize & Open Admin Panel'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleAdminPasswordLogin} className="space-y-4">
+              <div>
+                <label className="block text-[11px] uppercase tracking-wider text-[#E9E0CE] mb-1">
+                  Username
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-md bg-[#0F273B] border border-[#D8C19B]/35 text-sm text-white focus:outline-none focus:border-[#D8C19B]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] uppercase tracking-wider text-[#E9E0CE] mb-1">
+                  Passcode
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-md bg-[#0F273B] border border-[#D8C19B]/35 text-sm text-white focus:outline-none focus:border-[#D8C19B]"
+                  placeholder="Enter admin passcode"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={authBusy}
+                className="w-full py-3 rounded-md bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#E9E0CE] transition-colors disabled:opacity-60"
+              >
+                {authBusy ? 'Signing In...' : 'Sign In to Admin Panel'}
+              </button>
+            </form>
+          )}
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-white/15" />
+            <span className="px-3 text-[10px] uppercase tracking-widest text-[#A8C6DA]">Or</span>
+            <div className="flex-grow border-t border-white/15" />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleGoogleOwnerLogin}
+            className="w-full py-2.5 px-4 rounded-md border border-[#D8C19B]/40 bg-white/5 hover:bg-white/10 text-xs uppercase tracking-[0.14em] font-medium text-white transition-colors"
+          >
+            Owner Google Sign In ({ADMIN_OWNER_EMAIL})
+          </button>
+
+          {authError && (
+            <p className="text-xs text-red-200 text-center bg-red-950/70 border border-red-400/30 rounded-md px-3 py-2" role="alert">
+              {authError}
+            </p>
+          )}
+
+          <div className="pt-2 text-center">
+            <button
+              type="button"
+              onClick={() => onNavigate('home')}
+              className="text-xs text-[#A8C6DA] hover:text-white underline underline-offset-4"
+            >
+              Return to Website
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // --- AUTHENTICATED ADMIN PANEL ---
+  const pendingComments = comments.filter((c) => c.status === 'pending');
+  const pendingQuestions = questions.filter((q) => q.status === 'pending');
+
+  const startNewArticle = () => {
+    setSeoSuggestion(null);
+    setPreviewArticleMode(false);
+    setEditingArticle({
+      id: `art-${Date.now()}`,
+      title: '',
+      slug: '',
+      excerpt: '',
+      content: '## Opening Reflection\nBegin writing your article or blog post here...',
+      category: 'Inspirational',
+      author: 'Pramod Creohub',
+      publishedDate: new Date().toISOString().slice(0, 10),
+      readTime: '3 min read',
+      imageUrl: PHOTOS.inspirational,
+      scriptureRefs: [],
+      subheadings: [],
+      isOriginal: false,
+      featured: false,
+      status: 'published',
+      views: 0,
+      updatedAt: new Date().toISOString(),
+    });
+    setActiveTab('articles');
+  };
+
+  const handleSaveArticle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingArticle || !editingArticle.title.trim()) {
+      showToast('Please enter an article title.');
+      return;
+    }
+    const cleanSlug = editingArticle.slug.trim() || slugify(editingArticle.title);
+    const extractedSubheadings = editingArticle.content
+      .split('\n')
+      .filter((l) => l.startsWith('## '))
+      .map((l) => l.replace(/^##\s+/, '').trim());
+
+    await saveArticle({
+      ...editingArticle,
+      slug: cleanSlug,
+      subheadings: extractedSubheadings,
+    });
+    setEditingArticle(null);
+    showToast('Article published and saved.');
+  };
+
+  const handleSaveStudy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStudy || !editingStudy.title.trim()) return;
+    await saveBibleStudy(editingStudy);
+    setEditingStudy(null);
+    showToast('Bible Study guide saved.');
+  };
+
+  const handleSeoAssist = async () => {
+    if (!editingArticle || !editingArticle.title.trim()) {
+      showToast('Enter a title first.');
+      return;
+    }
+    if (!adminToken) {
+      showToast('Enter your Admin Passcode on sign-in to enable server AI tools.');
+      return;
+    }
+    setSeoLoading(true);
+    try {
+      const res = await fetch('/api/admin/seo-assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ title: editingArticle.title, excerpt: editingArticle.excerpt }),
+      });
+      const data = (await res.json()) as { seoTitle?: string; seoDescription?: string; error?: string };
+      if (!res.ok) {
+        showToast(data.error || 'SEO suggestion failed.');
+        return;
+      }
+      if (data.seoTitle && data.seoDescription) {
+        setSeoSuggestion({ seoTitle: data.seoTitle, seoDescription: data.seoDescription });
+      }
+    } catch {
+      showToast('Unable to reach SEO assistant.');
+    } finally {
+      setSeoLoading(false);
+    }
+  };
+
+  const handleCraftPromptFromArticle = async (art: ArticleRecord) => {
+    if (!adminToken) {
+      setAiError('Sign in with Admin Passcode to use the server-side AI Photo Studio.');
+      return;
+    }
+    setAiError('');
+    setAiBusy(true);
+    try {
+      const res = await fetch('/api/admin/craft-image-prompt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ title: art.title, category: art.category, excerpt: art.excerpt }),
+      });
+      const data = (await res.json()) as { prompt?: string; error?: string };
+      if (!res.ok) {
+        setAiError(data.error || 'Failed to craft prompt.');
+        return;
+      }
+      if (data.prompt) {
+        setAiPrompt(data.prompt);
+        setAiMediaTitle(art.title);
+        setAiMediaAlt(`Photorealistic editorial photograph for ${art.title}`);
+        setActiveTab('media');
+      }
+    } catch {
+      setAiError('Failed to connect to Gemini prompt service.');
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handleGenerateAiPhoto = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken) {
+      setAiError('Authenticate with your Admin Passcode to generate images via Gemini.');
+      return;
+    }
+    if (!aiPrompt.trim()) {
+      setAiError('Please describe the photograph you want to generate.');
+      return;
+    }
+    setAiError('');
+    setAiBusy(true);
+    try {
+      const res = await fetch('/api/admin/generate-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ prompt: aiPrompt, aspectRatio: aiAspectRatio }),
+      });
+      const data = (await res.json()) as { dataUrl?: string; error?: string };
+      if (!res.ok || !data.dataUrl) {
+        setAiError(data.error || 'Image generation failed. Ensure GEMINI_API_KEY supports paid image generation.');
+        return;
+      }
+      const compressed = await compressDataUrlForFirestore(data.dataUrl, 280000);
+      setAiGeneratedPreview(compressed);
+    } catch (err: unknown) {
+      setAiError(err instanceof Error ? err.message : 'Unable to generate image.');
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handleSaveGeneratedPhoto = async () => {
+    if (!aiGeneratedPreview) return;
+    await addMediaAsset({
+      id: `media-ai-${Date.now()}`,
+      title: aiMediaTitle.trim() || 'Editorial Photograph',
+      altText: aiMediaAlt.trim() || aiPrompt.slice(0, 140),
+      folder: 'AI Studio',
+      url: aiGeneratedPreview,
+      source: 'ai-generated',
+      createdAt: new Date().toISOString(),
+    });
+    setAiGeneratedPreview(null);
+    setAiMediaTitle('');
+    setAiMediaAlt('');
+    showToast('Photograph saved to Media Library.');
+  };
+
+  const handleUploadImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      if (typeof reader.result !== 'string') return;
+      try {
+        const compressed = await compressDataUrlForFirestore(reader.result, 280000);
+        await addMediaAsset({
+          id: `media-up-${Date.now()}`,
+          title: file.name.replace(/\.[^/.]+$/, ''),
+          altText: file.name.replace(/\.[^/.]+$/, ''),
+          folder: 'Uploads',
+          url: compressed,
+          source: 'uploaded',
+          createdAt: new Date().toISOString(),
+        });
+        showToast('Photo uploaded.');
+      } catch {
+        showToast('Could not process uploaded image.');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSyncSeed = async () => {
+    setSeeding(true);
+    try {
+      await seedArchiveToFirestore();
+      showToast('Archive synced to Firestore.');
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Sign in with Google Owner to sync Firestore.');
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const handleSaveVerse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newVerse.reference.trim() || !newVerse.text.trim()) return;
+    await saveDailyVerse({ ...newVerse, id: `verse-${Date.now()}` });
+    setNewVerse({
+      id: `verse-${Date.now()}`,
+      reference: '',
+      text: '',
+      reflection: '',
+      chapterSummary: '',
+      scheduledDate: new Date().toISOString().slice(0, 10),
+      isToday: true,
+    });
+    showToast('Daily Word published.');
+  };
+
+  const handleSavePrayer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPrayer.title.trim() || !newPrayer.body.trim()) return;
+    await savePrayer({ ...newPrayer, id: `prayer-${Date.now()}` });
+    setNewPrayer({
+      id: `prayer-${Date.now()}`,
+      title: '',
+      category: 'Morning Prayers',
+      scriptureRef: '',
+      body: '',
+      featured: false,
+    });
+    showToast('Prayer published.');
+  };
+
+  const handleSaveVideo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingVideo || !editingVideo.title.trim() || !editingVideo.videoUrl.trim()) return;
+    await saveVideo(editingVideo);
+    setEditingVideo(null);
+    showToast('Video saved.');
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await saveSettings(settingsForm);
+    showToast('Website settings updated.');
+  };
+
+  const handleChangeAdminPass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken) return;
+    setPassNotice('');
+    const res = await fetch('/api/admin/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ newPassword: newAdminPass }),
+    });
+    const data = (await res.json()) as { ok?: boolean; error?: string };
+    if (!res.ok) {
+      setPassNotice(data.error || 'Could not update passcode.');
+      return;
+    }
+    setNewAdminPass('');
+    setPassNotice('Admin passcode updated.');
+  };
+
+  const tabs: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
+    { id: 'dashboard', label: 'Overview', icon: <Layers className="w-4 h-4" /> },
+    { id: 'articles', label: 'Articles & Blogs', icon: <FileText className="w-4 h-4" />, badge: articles.length },
+    { id: 'bible-study', label: 'Bible Study', icon: <BookMarked className="w-4 h-4" />, badge: bibleStudies.length },
+    { id: 'daily-word', label: 'Daily Word', icon: <Sun className="w-4 h-4" />, badge: dailyVerses.length },
+    { id: 'videos', label: 'Videos', icon: <VideoIcon className="w-4 h-4" />, badge: videos.length },
+    { id: 'prayers-cats', label: 'Prayers & Categories', icon: <BookOpen className="w-4 h-4" /> },
+    { id: 'media', label: 'Media & AI Photos', icon: <ImageIcon className="w-4 h-4" />, badge: media.length },
+    {
+      id: 'moderation',
+      label: 'Moderation & Inbox',
+      icon: <MessageSquare className="w-4 h-4" />,
+      badge: pendingComments.length + pendingQuestions.length,
+    },
+    { id: 'settings', label: 'Settings & Security', icon: <SettingsIcon className="w-4 h-4" /> },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#FBF9F4] text-[#163B59]">
+      {/* Top CMS Studio Header */}
+      <header className="sticky top-0 z-40 bg-[#163B59] text-white border-b border-white/10">
+        <div className="max-w-[1440px] mx-auto px-6 sm:px-10 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <span className="font-serif text-xl sm:text-2xl font-normal whitespace-nowrap">
+              {settings.siteName} Studio
+            </span>
+            <span className="hidden md:inline text-xs text-stone-400 whitespace-nowrap">
+              {isFirebaseAdmin ? 'Firestore Connected' : 'Local Admin Session'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            {!isFirebaseAdmin && (
+              <button
+                type="button"
+                onClick={handleGoogleOwnerLogin}
+                className="px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[10px] uppercase tracking-[0.14em] font-medium whitespace-nowrap"
+              >
+                Connect Owner Firestore
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigate('home')}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-white/25 text-[10px] uppercase tracking-[0.14em] font-medium hover:bg-white/10 whitespace-nowrap"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>View Website</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void signOutAll();
+                onNavigate('home');
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#D8C19B] text-[#163B59] text-[10px] uppercase tracking-[0.14em] font-semibold hover:bg-white whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-50 bg-[#163B59] text-white border border-white/20 px-5 py-3 rounded-full shadow-xl text-xs font-medium flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-[#D7DDD3]" />
+          <span>{toast}</span>
+        </div>
+      )}
+
+      <div className="max-w-[1440px] mx-auto px-6 sm:px-10 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* Sidebar Navigation */}
+        <aside className="lg:col-span-3 space-y-3">
+          <div className="bg-white border border-[#DFD2BA] rounded-xl p-2 space-y-1">
+            {tabs.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-xs font-medium transition-colors ${
+                    active ? 'bg-[#163B59] text-white' : 'text-[#2E4D66] hover:bg-[#FBF9F4]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    {tab.icon}
+                    <span>{tab.label}</span>
+                  </span>
+                  {typeof tab.badge === 'number' && tab.badge > 0 && (
+                    <span
+                      className={`text-[11px] px-2 py-0.5 rounded-full ${
+                        active ? 'bg-white/20 text-white' : 'bg-[#E9E0CE] text-[#163B59]'
+                      }`}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* Main CMS Content */}
+        <main className="lg:col-span-9 space-y-6">
+          {/* OVERVIEW */}
+          {activeTab === 'dashboard' && (
+            <div className="space-y-6">
+              <div className="bg-white border border-[#DFD2BA] rounded-xl p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <p className="text-[10px] uppercase tracking-[0.2em] text-[#7A6238]">Admin Panel</p>
+                  <h1 className="font-serif font-normal text-3xl mt-1">Content Publishing Studio</h1>
+                </div>
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={startNewArticle}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Upload Article / Blog</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={seeding || !isFirebaseAdmin}
+                    onClick={handleSyncSeed}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full border border-[#D8C19B] bg-white text-xs font-medium disabled:opacity-45"
+                  >
+                    <Database className="w-3.5 h-3.5" />
+                    <span>{seeding ? 'Syncing...' : firestoreSeeded ? 'Re-sync Archive' : 'Seed Archive to Firestore'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                {[
+                  { label: 'Articles & Blogs', val: articles.length, tab: 'articles' as AdminTab },
+                  { label: 'Bible Study Guides', val: bibleStudies.length, tab: 'bible-study' as AdminTab },
+                  { label: 'Daily Word Entries', val: dailyVerses.length, tab: 'daily-word' as AdminTab },
+                  { label: 'Published Videos', val: videos.length, tab: 'videos' as AdminTab },
+                ].map((stat) => (
+                  <button
+                    key={stat.label}
+                    type="button"
+                    onClick={() => setActiveTab(stat.tab)}
+                    className="bg-white border border-[#DFD2BA] rounded-xl p-5 text-left hover:border-[#163B59] transition-colors"
+                  >
+                    <p className="font-serif text-4xl font-normal text-[#163B59] tabular-nums">{stat.val}</p>
+                    <p className="text-xs text-[#7A6238] mt-1">{stat.label}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ARTICLES & BLOGS CRUD */}
+          {activeTab === 'articles' && (
+            <div className="space-y-6">
+              {editingArticle ? (
+                <form
+                  onSubmit={handleSaveArticle}
+                  className="bg-white border border-[#DFD2BA] rounded-xl p-6 sm:p-8 space-y-6"
+                >
+                  <div className="flex items-center justify-between pb-4 border-b border-[#DFD2BA]">
+                    <h2 className="font-serif font-normal text-2xl">
+                      {articles.some((a) => a.id === editingArticle.id) ? 'Edit Article / Blog' : 'Upload New Article / Blog'}
+                    </h2>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewArticleMode((p) => !p)}
+                        className="px-4 py-1.5 rounded-full border border-[#D8C19B] text-xs font-medium"
+                      >
+                        {previewArticleMode ? 'Edit' : 'Preview'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingArticle(null)}
+                        className="p-1.5 rounded-md text-stone-500 hover:bg-stone-100"
+                        aria-label="Cancel editing"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {previewArticleMode ? (
+                    <div className="bg-[#FBF9F4] rounded-xl p-6 sm:p-8 space-y-4">
+                      <p className="text-[11px] uppercase tracking-[0.16em] text-[#7A6238]">
+                        {editingArticle.category} · {editingArticle.author} · {editingArticle.readTime}
+                      </p>
+                      <h1 className="font-serif text-4xl font-normal">{editingArticle.title || 'Untitled'}</h1>
+                      <p className="text-sm text-[#2E4D66] italic">{editingArticle.excerpt}</p>
+                      {editingArticle.imageUrl && (
+                        <img
+                          src={editingArticle.imageUrl}
+                          alt={editingArticle.title}
+                          className="w-full h-64 object-cover rounded-xl"
+                        />
+                      )}
+                      <div className="space-y-4 text-sm leading-relaxed whitespace-pre-line">
+                        {editingArticle.content}
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">Title</label>
+                          <input
+                            type="text"
+                            required
+                            value={editingArticle.title}
+                            onChange={(e) => {
+                              const nextTitle = e.target.value;
+                              setEditingArticle({
+                                ...editingArticle,
+                                title: nextTitle,
+                                slug: editingArticle.isOriginal ? editingArticle.slug : slugify(nextTitle),
+                              });
+                            }}
+                            className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">URL Slug</label>
+                          <input
+                            type="text"
+                            value={editingArticle.slug}
+                            onChange={(e) => setEditingArticle({ ...editingArticle, slug: e.target.value })}
+                            className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">Category</label>
+                          <select
+                            value={editingArticle.category}
+                            onChange={(e) =>
+                              setEditingArticle({ ...editingArticle, category: e.target.value as CategoryName })
+                            }
+                            className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                          >
+                            {categories.map((c) => (
+                              <option key={c.id} value={c.name}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">Status</label>
+                          <select
+                            value={editingArticle.status}
+                            onChange={(e) =>
+                              setEditingArticle({
+                                ...editingArticle,
+                                status: e.target.value as 'published' | 'draft' | 'scheduled',
+                              })
+                            }
+                            className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                          >
+                            <option value="published">Published</option>
+                            <option value="draft">Draft</option>
+                            <option value="scheduled">Scheduled</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">Author</label>
+                          <input
+                            type="text"
+                            value={editingArticle.author}
+                            onChange={(e) => setEditingArticle({ ...editingArticle, author: e.target.value })}
+                            className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">Date</label>
+                            <input
+                              type="date"
+                              value={editingArticle.publishedDate}
+                              onChange={(e) => setEditingArticle({ ...editingArticle, publishedDate: e.target.value })}
+                              className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">Read Time</label>
+                            <input
+                              type="text"
+                              value={editingArticle.readTime}
+                              onChange={(e) => setEditingArticle({ ...editingArticle, readTime: e.target.value })}
+                              className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] uppercase tracking-wider text-[#45637A]">Summary Excerpt</label>
+                          <button
+                            type="button"
+                            onClick={handleSeoAssist}
+                            disabled={seoLoading}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-[#163B59] hover:underline"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>{seoLoading ? 'Generating SEO...' : 'AI SEO Helper'}</span>
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          value={editingArticle.excerpt}
+                          onChange={(e) => setEditingArticle({ ...editingArticle, excerpt: e.target.value })}
+                          className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                        />
+                        {seoSuggestion && (
+                          <div className="mt-2 p-3 rounded-md bg-[#E9E0CE] text-xs space-y-1">
+                            <p className="font-semibold">Suggested Title: {seoSuggestion.seoTitle}</p>
+                            <p>Suggested Description: {seoSuggestion.seoDescription}</p>
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">
+                          Scripture References (comma separated)
+                        </label>
+                        <input
+                          type="text"
+                          value={editingArticle.scriptureRefs.join(', ')}
+                          onChange={(e) =>
+                            setEditingArticle({
+                              ...editingArticle,
+                              scriptureRefs: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
+                            })
+                          }
+                          className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <label className="text-[11px] uppercase tracking-wider text-[#45637A]">Featured Photo</label>
+                          <button
+                            type="button"
+                            onClick={() => void handleCraftPromptFromArticle(editingArticle)}
+                            className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>Generate AI Photo</span>
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={editingArticle.imageUrl}
+                          onChange={(e) => setEditingArticle({ ...editingArticle, imageUrl: e.target.value })}
+                          className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                        />
+                        <div className="flex gap-2 overflow-x-auto pt-1 pb-1">
+                          {media.slice(0, 8).map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => setEditingArticle({ ...editingArticle, imageUrl: m.url })}
+                              className={`shrink-0 w-20 h-14 rounded-md overflow-hidden border-2 ${
+                                editingArticle.imageUrl === m.url ? 'border-[#163B59]' : 'border-transparent'
+                              }`}
+                            >
+                              <img src={m.url} alt={m.title} className="w-full h-full object-cover" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <label className="text-[11px] uppercase tracking-wider text-[#45637A]">
+                            Article Body (Use ## for section headings)
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingArticle({
+                                ...editingArticle,
+                                content: editingArticle.content + '\n\n## Section Heading\n',
+                              })
+                            }
+                            className="px-3 py-1 rounded-full border border-[#D8C19B] text-[11px]"
+                          >
+                            + Add Heading
+                          </button>
+                        </div>
+                        <textarea
+                          rows={12}
+                          required
+                          value={editingArticle.content}
+                          onChange={(e) => setEditingArticle({ ...editingArticle, content: e.target.value })}
+                          className="w-full px-3.5 py-3 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md leading-relaxed"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2">
+                        <label className="inline-flex items-center gap-2 text-xs text-[#2E4D66]">
+                          <input
+                            type="checkbox"
+                            checked={editingArticle.featured}
+                            onChange={(e) => setEditingArticle({ ...editingArticle, featured: e.target.checked })}
+                          />
+                          <span>Feature this article</span>
+                        </label>
+                        <div className="flex gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setEditingArticle(null)}
+                            className="px-5 py-2.5 rounded-full border border-[#D8C19B] text-xs font-medium"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                          >
+                            Save &amp; Publish
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </form>
+              ) : (
+                <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-5">
+                  <div className="flex items-center justify-between gap-4">
+                    <h2 className="font-serif font-normal text-2xl">Articles &amp; Blogs ({articles.length})</h2>
+                    <button
+                      type="button"
+                      onClick={startNewArticle}
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Upload Article / Blog</span>
+                    </button>
+                  </div>
+
+                  <div className="divide-y divide-[#EDE4D3]">
+                    {articles.map((art) => (
+                      <div key={art.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <img src={art.imageUrl} alt={art.title} className="w-16 h-12 rounded-md object-cover shrink-0" />
+                          <div className="min-w-0">
+                            <p className="font-serif text-lg truncate">{art.title}</p>
+                            <p className="text-xs text-[#7A6238]">
+                              {art.category} · {art.author} · {art.publishedDate} · {art.status}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPreviewArticleMode(false);
+                              setEditingArticle(art);
+                            }}
+                            className="px-4 py-1.5 rounded-full border border-[#D8C19B] text-xs font-medium hover:border-[#163B59]"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void deleteArticle(art.id);
+                              showToast('Article deleted.');
+                            }}
+                            className="p-2 rounded-full border border-red-200 text-red-700 hover:bg-red-50"
+                            aria-label={`Delete ${art.title}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* BIBLE STUDY UPLOAD & MANAGER */}
+          {activeTab === 'bible-study' && (
+            <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-serif font-normal text-2xl">Bible Study Guides ({bibleStudies.length})</h2>
+                  <p className="text-xs text-[#7A6238]">Upload and edit Old &amp; New Testament study lessons.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditingStudy({
+                      id: `study-${Date.now()}`,
+                      testament: 'New Testament',
+                      group: 'Study Series',
+                      title: '',
+                      introduction: '',
+                      context: '',
+                      chapterHighlights: [],
+                      keyVerse: '',
+                      themes: [],
+                      reflectionQuestions: [],
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Bible Study</span>
+                </button>
+              </div>
+
+              {editingStudy && (
+                <form onSubmit={handleSaveStudy} className="p-5 rounded-xl bg-[#FBF9F4] border border-[#DFD2BA] space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Book or Study Title (e.g. Romans)"
+                      value={editingStudy.title}
+                      onChange={(e) => setEditingStudy({ ...editingStudy, title: e.target.value })}
+                      className="px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                    />
+                    <select
+                      value={editingStudy.testament}
+                      onChange={(e) =>
+                        setEditingStudy({
+                          ...editingStudy,
+                          testament: e.target.value as 'Old Testament' | 'New Testament',
+                        })
+                      }
+                      className="px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                    >
+                      <option value="Old Testament">Old Testament</option>
+                      <option value="New Testament">New Testament</option>
+                    </select>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Group (e.g. Apostolic Letters)"
+                      value={editingStudy.group}
+                      onChange={(e) => setEditingStudy({ ...editingStudy, group: e.target.value })}
+                      className="px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Key Verse (e.g. Romans 8:1 — There is therefore now no condemnation...)"
+                    value={editingStudy.keyVerse}
+                    onChange={(e) => setEditingStudy({ ...editingStudy, keyVerse: e.target.value })}
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                  />
+                  <textarea
+                    rows={3}
+                    required
+                    placeholder="Study Introduction"
+                    value={editingStudy.introduction}
+                    onChange={(e) => setEditingStudy({ ...editingStudy, introduction: e.target.value })}
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                  />
+                  <textarea
+                    rows={2}
+                    required
+                    placeholder="Historical & Literary Context"
+                    value={editingStudy.context}
+                    onChange={(e) => setEditingStudy({ ...editingStudy, context: e.target.value })}
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                  />
+                  <textarea
+                    rows={2}
+                    placeholder="Chapter Highlights (one per line)"
+                    value={editingStudy.chapterHighlights.join('\n')}
+                    onChange={(e) =>
+                      setEditingStudy({
+                        ...editingStudy,
+                        chapterHighlights: e.target.value.split('\n').filter(Boolean),
+                      })
+                    }
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                  />
+                  <textarea
+                    rows={2}
+                    placeholder="Reflection Questions (one per line)"
+                    value={editingStudy.reflectionQuestions.join('\n')}
+                    onChange={(e) =>
+                      setEditingStudy({
+                        ...editingStudy,
+                        reflectionQuestions: e.target.value.split('\n').filter(Boolean),
+                      })
+                    }
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingStudy(null)}
+                      className="px-4 py-2 rounded-full border border-[#D8C19B] text-xs font-medium"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-5 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                    >
+                      Save Bible Study
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="divide-y divide-[#EDE4D3]">
+                {bibleStudies.map((study) => (
+                  <div key={study.id} className="py-4 flex items-center justify-between gap-4">
+                    <div>
+                      <p className="font-serif text-xl">{study.title}</p>
+                      <p className="text-xs text-[#7A6238]">
+                        {study.testament} · {study.group}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingStudy(study)}
+                        className="px-4 py-1.5 rounded-full border border-[#D8C19B] text-xs font-medium"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void deleteBibleStudy(study.id);
+                          showToast('Bible Study deleted.');
+                        }}
+                        className="p-2 rounded-full border border-red-200 text-red-700 hover:bg-red-50"
+                        aria-label={`Delete ${study.title}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* DAILY WORD */}
+          {activeTab === 'daily-word' && (
+            <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-6">
+              <form onSubmit={handleSaveVerse} className="space-y-4">
+                <h2 className="font-serif font-normal text-2xl">Publish / Schedule Daily Word</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Scripture Reference (e.g. Psalm 27:1)"
+                    value={newVerse.reference}
+                    onChange={(e) => setNewVerse({ ...newVerse, reference: e.target.value })}
+                    className="px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                  />
+                  <input
+                    type="date"
+                    value={newVerse.scheduledDate}
+                    onChange={(e) => setNewVerse({ ...newVerse, scheduledDate: e.target.value })}
+                    className="px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                  />
+                </div>
+                <textarea
+                  rows={2}
+                  required
+                  placeholder="Verse Text"
+                  value={newVerse.text}
+                  onChange={(e) => setNewVerse({ ...newVerse, text: e.target.value })}
+                  className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                />
+                <textarea
+                  rows={2}
+                  required
+                  placeholder="Short Reflection Note"
+                  value={newVerse.reflection}
+                  onChange={(e) => setNewVerse({ ...newVerse, reflection: e.target.value })}
+                  className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="Chapter Summary Context"
+                  value={newVerse.chapterSummary}
+                  onChange={(e) => setNewVerse({ ...newVerse, chapterSummary: e.target.value })}
+                  className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                />
+                <div className="flex items-center justify-between">
+                  <label className="inline-flex items-center gap-2 text-xs text-[#2E4D66]">
+                    <input
+                      type="checkbox"
+                      checked={newVerse.isToday}
+                      onChange={(e) => setNewVerse({ ...newVerse, isToday: e.target.checked })}
+                    />
+                    <span>Set as Today’s Featured Verse</span>
+                  </label>
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                  >
+                    Publish Daily Word
+                  </button>
+                </div>
+              </form>
+
+              <div className="pt-4 border-t border-[#EDE4D3] space-y-3">
+                <h3 className="font-serif text-xl">Saved Daily Verses</h3>
+                {dailyVerses.map((v) => (
+                  <div key={v.id} className="p-4 rounded-lg bg-[#FBF9F4] border border-[#DFD2BA] text-sm">
+                    <div className="flex justify-between text-xs text-[#7A6238] mb-1">
+                      <span className="font-semibold text-[#163B59]">{v.reference}</span>
+                      <span>{v.scheduledDate}{v.isToday ? ' · Active Today' : ''}</span>
+                    </div>
+                    <p className="font-serif italic text-lg">“{v.text}”</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* VIDEOS UPLOAD & MANAGER */}
+          {activeTab === 'videos' && (
+            <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-6">
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif font-normal text-2xl">Videos Manager ({videos.length})</h2>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditingVideo({
+                      id: `vid-${Date.now()}`,
+                      title: '',
+                      description: '',
+                      category: 'Christian Reflections',
+                      videoUrl: '',
+                      thumbnailUrl: PHOTOS.heroLighthouse,
+                      duration: '10:00',
+                      publishedDate: new Date().toISOString().slice(0, 10),
+                      featured: false,
+                      published: true,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Upload / Add Video</span>
+                </button>
+              </div>
+
+              {editingVideo && (
+                <form onSubmit={handleSaveVideo} className="p-5 rounded-xl bg-[#FBF9F4] border border-[#DFD2BA] space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Video Title"
+                      value={editingVideo.title}
+                      onChange={(e) => setEditingVideo({ ...editingVideo, title: e.target.value })}
+                      className="px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                    />
+                    <select
+                      value={editingVideo.category}
+                      onChange={(e) => setEditingVideo({ ...editingVideo, category: e.target.value })}
+                      className="px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                    >
+                      {[
+                        'Christian Reflections',
+                        'Bible Teachings',
+                        'Prayer and Worship',
+                        'Faith Conversations',
+                        'Stories of Hope',
+                      ].map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="url"
+                      required
+                      placeholder="YouTube Embed, Vimeo, or MP4 Video URL"
+                      value={editingVideo.videoUrl}
+                      onChange={(e) => setEditingVideo({ ...editingVideo, videoUrl: e.target.value })}
+                      className="px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Duration (e.g. 12:40)"
+                      value={editingVideo.duration}
+                      onChange={(e) => setEditingVideo({ ...editingVideo, duration: e.target.value })}
+                      className="px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                    />
+                  </div>
+                  <textarea
+                    rows={2}
+                    required
+                    placeholder="Short video description"
+                    value={editingVideo.description}
+                    onChange={(e) => setEditingVideo({ ...editingVideo, description: e.target.value })}
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex gap-4 text-xs">
+                      <label className="inline-flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={editingVideo.published}
+                          onChange={(e) => setEditingVideo({ ...editingVideo, published: e.target.checked })}
+                        />
+                        <span>Published</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={editingVideo.featured}
+                          onChange={(e) => setEditingVideo({ ...editingVideo, featured: e.target.checked })}
+                        />
+                        <span>Featured</span>
+                      </label>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingVideo(null)}
+                        className="px-4 py-2 rounded-full border border-[#D8C19B] text-xs font-medium"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-5 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                      >
+                        Save Video
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+
+              <div className="divide-y divide-[#EDE4D3]">
+                {videos.map((v) => (
+                  <div key={v.id} className="py-3.5 flex items-center justify-between gap-4">
+                    <div>
+                      <p className="font-serif text-lg">{v.title}</p>
+                      <p className="text-xs text-[#7A6238]">
+                        {v.category} · {v.duration} · {v.published ? 'Published' : 'Hidden'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingVideo(v)}
+                        className="px-4 py-1.5 rounded-full border border-[#D8C19B] text-xs font-medium"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void deleteVideo(v.id);
+                          showToast('Video removed.');
+                        }}
+                        className="p-2 rounded-full border border-red-200 text-red-700 hover:bg-red-50"
+                        aria-label={`Delete ${v.title}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* PRAYERS & CATEGORIES */}
+          {activeTab === 'prayers-cats' && (
+            <div className="space-y-6">
+              <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-4">
+                <h2 className="font-serif font-normal text-2xl">Editorial Categories ({categories.length})</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {categories.map((cat) => (
+                    <div key={cat.id} className="p-4 rounded-xl border border-[#DFD2BA] bg-[#FBF9F4] space-y-2">
+                      <div className="flex items-center justify-between">
+                        <p className="font-serif text-xl">{cat.name}</p>
+                        <button
+                          type="button"
+                          onClick={() => setEditingCategory(cat)}
+                          className="text-xs underline"
+                        >
+                          Edit
+                        </button>
+                      </div>
+                      <p className="text-xs text-[#45637A]">{cat.description}</p>
+                    </div>
+                  ))}
+                </div>
+                {editingCategory && (
+                  <div className="p-5 rounded-xl border border-[#163B59] bg-white space-y-3 mt-4">
+                    <h3 className="font-serif text-lg">Edit {editingCategory.name}</h3>
+                    <textarea
+                      rows={2}
+                      value={editingCategory.description}
+                      onChange={(e) => setEditingCategory({ ...editingCategory, description: e.target.value })}
+                      className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                    />
+                    <input
+                      type="text"
+                      value={editingCategory.imageUrl}
+                      onChange={(e) => setEditingCategory({ ...editingCategory, imageUrl: e.target.value })}
+                      className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await saveCategory(editingCategory);
+                          setEditingCategory(null);
+                          showToast('Category updated.');
+                        }}
+                        className="px-5 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em]"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingCategory(null)}
+                        className="px-4 py-2 rounded-full border border-[#D8C19B] text-xs"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <form onSubmit={handleSavePrayer} className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-4">
+                <h2 className="font-serif font-normal text-2xl">Add Prayer ({prayers.length} total)</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Prayer Title"
+                    value={newPrayer.title}
+                    onChange={(e) => setNewPrayer({ ...newPrayer, title: e.target.value })}
+                    className="px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                  />
+                  <select
+                    value={newPrayer.category}
+                    onChange={(e) => setNewPrayer({ ...newPrayer, category: e.target.value })}
+                    className="px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                  >
+                    {[
+                      'Morning Prayers',
+                      'Evening Prayers',
+                      'Prayers for Healing',
+                      'Prayers for Family',
+                      'Prayers for Strength',
+                      'Prayers for Forgiveness',
+                      'Prayers of Thanksgiving',
+                      'Prayers for Peace',
+                    ].map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="Scripture Reference"
+                    value={newPrayer.scriptureRef}
+                    onChange={(e) => setNewPrayer({ ...newPrayer, scriptureRef: e.target.value })}
+                    className="px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                  />
+                </div>
+                <textarea
+                  rows={4}
+                  required
+                  placeholder="Write prayer body..."
+                  value={newPrayer.body}
+                  onChange={(e) => setNewPrayer({ ...newPrayer, body: e.target.value })}
+                  className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                />
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                >
+                  Publish Prayer
+                </button>
+              </form>
+            </div>
+          )}
+
+          {/* AI PHOTO STUDIO & MEDIA */}
+          {activeTab === 'media' && (
+            <div className="space-y-6">
+              <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-[0.2em] text-[#7A6238]">Gemini AI Studio</p>
+                    <h2 className="font-serif font-normal text-2xl">Photorealistic Media Generator</h2>
+                  </div>
+                  <label className="inline-flex items-center gap-2 px-5 py-2 rounded-full border border-[#D8C19B] bg-[#FBF9F4] text-xs font-medium cursor-pointer hover:border-[#163B59]">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload Photo</span>
+                    <input type="file" accept="image/*" onChange={handleUploadImageFile} className="hidden" />
+                  </label>
+                </div>
+
+                <form onSubmit={handleGenerateAiPhoto} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div className="sm:col-span-3">
+                      <input
+                        type="text"
+                        value={aiPrompt}
+                        onChange={(e) => setAiPrompt(e.target.value)}
+                        placeholder="Describe a photorealistic scene (e.g. open Bible in soft morning sunlight)..."
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                      />
+                    </div>
+                    <select
+                      value={aiAspectRatio}
+                      onChange={(e) => setAiAspectRatio(e.target.value as '4:3' | '16:9' | '3:2' | '1:1' | '3:4')}
+                      className="px-3.5 py-2.5 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                    >
+                      <option value="4:3">4:3 Editorial</option>
+                      <option value="16:9">16:9 Hero</option>
+                      <option value="3:2">3:2 Classic</option>
+                      <option value="1:1">1:1 Square</option>
+                      <option value="3:4">3:4 Portrait</option>
+                    </select>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={aiBusy}
+                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium disabled:opacity-60"
+                  >
+                    {aiBusy ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    <span>{aiBusy ? 'Generating...' : 'Generate Photo'}</span>
+                  </button>
+                </form>
+
+                {aiError && <p className="text-xs text-red-700">{aiError}</p>}
+
+                {aiGeneratedPreview && (
+                  <div className="p-4 rounded-xl bg-[#FBF9F4] border border-[#DFD2BA] grid grid-cols-1 md:grid-cols-2 gap-5 items-center">
+                    <img src={aiGeneratedPreview} alt={aiMediaAlt || 'Generated preview'} className="w-full h-52 object-cover rounded-lg" />
+                    <div className="space-y-3">
+                      <input
+                        type="text"
+                        value={aiMediaTitle}
+                        onChange={(e) => setAiMediaTitle(e.target.value)}
+                        placeholder="Photo Title"
+                        className="w-full px-3 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                      />
+                      <input
+                        type="text"
+                        value={aiMediaAlt}
+                        onChange={(e) => setAiMediaAlt(e.target.value)}
+                        placeholder="Alt Description"
+                        className="w-full px-3 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={handleSaveGeneratedPhoto}
+                          className="px-4 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.14em]"
+                        >
+                          Save to Library
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAiGeneratedPreview(null)}
+                          className="px-4 py-2 rounded-full border border-[#D8C19B] text-xs"
+                        >
+                          Discard
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <FolderOpen className="w-4 h-4 text-[#7A6238]" />
+                    <h3 className="font-serif text-2xl font-normal">Media Library ({filteredMedia.length})</h3>
+                  </div>
+                  <input
+                    type="search"
+                    value={mediaSearch}
+                    onChange={(e) => setMediaSearch(e.target.value)}
+                    placeholder="Filter photos..."
+                    className="px-3.5 py-2 text-xs bg-[#FBF9F4] border border-[#D8C19B] rounded-full sm:w-60"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                  {filteredMedia.map((m) => (
+                    <div key={m.id} className="border border-[#DFD2BA] rounded-xl overflow-hidden bg-[#FBF9F4]">
+                      <img src={m.url} alt={m.altText} className="w-full h-36 object-cover" />
+                      <div className="p-3 space-y-1.5">
+                        <p className="text-xs font-medium truncate">{m.title}</p>
+                        <div className="flex items-center justify-between text-[11px] text-[#7A6238]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(m.url);
+                              showToast('Image URL copied.');
+                            }}
+                            className="underline text-[#163B59]"
+                          >
+                            Copy URL
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void deleteMediaAsset(m.id);
+                              showToast('Asset deleted.');
+                            }}
+                            className="text-red-700 hover:underline"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* MODERATION & INBOX */}
+          {activeTab === 'moderation' && (
+            <div className="space-y-6">
+              <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-4">
+                <h2 className="font-serif font-normal text-2xl">Reader Comments ({comments.length})</h2>
+                {comments.length === 0 ? (
+                  <p className="text-xs text-[#7A6238]">No reader comments yet.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {comments.map((c) => (
+                      <div key={c.id} className="p-4 rounded-xl bg-[#FBF9F4] border border-[#DFD2BA] space-y-2">
+                        <div className="flex justify-between text-xs text-[#7A6238]">
+                          <span>{c.authorName} on {c.articleTitle}</span>
+                          <span className="uppercase">{c.status}</span>
+                        </div>
+                        <p className="text-sm">{c.body}</p>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void moderateComment(c.id, 'approved')}
+                            className="px-4 py-1 rounded-full bg-[#163B59] text-white text-xs"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void moderateComment(c.id, 'rejected')}
+                            className="px-4 py-1 rounded-full border border-red-300 text-red-700 text-xs"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-4">
+                <h2 className="font-serif font-normal text-2xl">Reader Questions ({questions.length})</h2>
+                <div className="space-y-4">
+                  {questions.map((q) => (
+                    <div key={q.id} className="p-4 rounded-xl bg-[#FBF9F4] border border-[#DFD2BA] space-y-2">
+                      <div className="flex justify-between text-xs text-[#7A6238]">
+                        <span>{q.name} · {q.category}</span>
+                        <span className="uppercase">{q.status}</span>
+                      </div>
+                      <p className="font-serif text-lg">{q.question}</p>
+                      <textarea
+                        rows={2}
+                        placeholder="Write response..."
+                        value={answerDrafts[q.id] ?? q.answer ?? ''}
+                        onChange={(e) => setAnswerDrafts({ ...answerDrafts, [q.id]: e.target.value })}
+                        className="w-full px-3 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const text = (answerDrafts[q.id] ?? q.answer ?? '').trim();
+                          if (!text) return;
+                          await answerQuestion(q.id, text);
+                          showToast('Answer published.');
+                        }}
+                        className="px-4 py-1.5 rounded-full bg-[#163B59] text-white text-xs"
+                      >
+                        {q.status === 'answered' ? 'Update Answer' : 'Publish Answer'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-4">
+                <h2 className="font-serif font-normal text-2xl">Contact Messages ({contactMessages.length})</h2>
+                {contactMessages.length === 0 ? (
+                  <p className="text-xs text-[#7A6238]">Connect Owner Google account to view inbox submissions.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {contactMessages.map((msg) => (
+                      <div key={msg.id} className="p-4 rounded-xl bg-[#FBF9F4] border border-[#DFD2BA]">
+                        <p className="text-xs font-medium text-[#45637A]">
+                          {msg.subject} · from {msg.name} ({msg.email})
+                        </p>
+                        <p className="text-sm mt-1">{msg.message}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* SETTINGS & SECURITY */}
+          {activeTab === 'settings' && (
+            <div className="space-y-6">
+              <form onSubmit={handleSaveSettings} className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-4">
+                <h2 className="font-serif font-normal text-2xl">Website Settings</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">Website Name</label>
+                    <input
+                      type="text"
+                      value={settingsForm.siteName}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, siteName: e.target.value })}
+                      className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">Tagline</label>
+                    <input
+                      type="text"
+                      value={settingsForm.tagline}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, tagline: e.target.value })}
+                      className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">Contact Email</label>
+                    <input
+                      type="email"
+                      value={settingsForm.contactEmail}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, contactEmail: e.target.value })}
+                      className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">Submissions Email</label>
+                    <input
+                      type="email"
+                      value={settingsForm.submissionsEmail}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, submissionsEmail: e.target.value })}
+                      className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                >
+                  Save Settings
+                </button>
+              </form>
+
+              {adminToken && (
+                <form onSubmit={handleChangeAdminPass} className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-4">
+                  <h2 className="font-serif font-normal text-2xl">Update Admin Passcode</h2>
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <input
+                      type="password"
+                      minLength={8}
+                      required
+                      placeholder="New passcode (min 8 chars)"
+                      value={newAdminPass}
+                      onChange={(e) => setNewAdminPass(e.target.value)}
+                      className="flex-1 px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                    />
+                    <button
+                      type="submit"
+                      className="px-6 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                    >
+                      Update Passcode
+                    </button>
+                  </div>
+                  {passNotice && (
+                    <p className="text-xs text-[#163B59] flex items-center gap-1">
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{passNotice}</span>
+                    </p>
+                  )}
+                </form>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

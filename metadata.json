@@ -1,0 +1,6 @@
+{
+  "name": "Christ Family Church",
+  "description": "A sacred sanctuary, biblical figures dialogue archive, holy lands explorer, and early church history chronicle.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

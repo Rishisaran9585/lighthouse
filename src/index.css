@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Cormorant Garamond", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --color-desert-sand: #D8C19B;
+  --color-limestone: #E9E0CE;
+  --color-ocean: #163B59;
+  --color-sky: #78A9C5;
+  --color-gold: #B69A62;
+  --color-warm-white: #FBF9F4;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: #FBF9F4;
+    color: #163B59;
+  }
+
+  h1, h2, h3, .text-balance {
+    text-wrap: balance;
+  }
+}
+
+/* Subtle classical Greek limestone fluting accent for architectural framing */
+.limestone-fluted-rule {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(182, 154, 98, 0.28) 0px,
+    rgba(182, 154, 98, 0.28) 1px,
+    transparent 1px,
+    transparent 10px
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
