@@ -114,99 +114,6 @@ function isVideoMediaUrl(url: string): boolean {
   return isDirectVideoFileUrl(url);
 }
 
-function readVideoDuration(file: File): Promise<string> {
-  return new Promise((resolve) => {
-    const objectUrl = URL.createObjectURL(file);
-    const videoEl = document.createElement('video');
-    videoEl.preload = 'metadata';
-    videoEl.onloadedmetadata = () => {
-      const totalSeconds = Math.round(videoEl.duration || 0);
-      URL.revokeObjectURL(objectUrl);
-      if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) {
-        resolve('');
-        return;
-      }
-      const mins = Math.floor(totalSeconds / 60);
-      const secs = totalSeconds % 60;
-      resolve(`${mins}:${secs.toString().padStart(2, '0')}`);
-    };
-    videoEl.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      resolve('');
-    };
-    videoEl.src = objectUrl;
-  });
-}
-
-function captureVideoThumbnailFile(file: File): Promise<File | null> {
-  return new Promise((resolve) => {
-    const objectUrl = URL.createObjectURL(file);
-    const videoEl = document.createElement('video');
-    videoEl.preload = 'auto';
-    videoEl.muted = true;
-    videoEl.playsInline = true;
-    let settled = false;
-
-    const finish = (result: File | null) => {
-      if (settled) return;
-      settled = true;
-      URL.revokeObjectURL(objectUrl);
-      resolve(result);
-    };
-
-    const timer = window.setTimeout(() => finish(null), 5000);
-
-    videoEl.onloadeddata = () => {
-      const targetTime = Math.min(1.5, Math.max(0.1, (videoEl.duration || 2) * 0.15));
-      try {
-        videoEl.currentTime = targetTime;
-      } catch {
-        window.clearTimeout(timer);
-        finish(null);
-      }
-    };
-
-    videoEl.onseeked = () => {
-      window.clearTimeout(timer);
-      try {
-        const vw = videoEl.videoWidth || 1280;
-        const vh = videoEl.videoHeight || 720;
-        const scale = Math.min(1, 960 / vw);
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(vw * scale);
-        canvas.height = Math.round(vh * scale);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          finish(null);
-          return;
-        }
-        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(
-          (blob) => {
-            if (!blob) {
-              finish(null);
-              return;
-            }
-            const base = file.name.replace(/\.[^/.]+$/, '') || 'video-thumb';
-            finish(new File([blob], `${base}-thumb.jpg`, { type: 'image/jpeg' }));
-          },
-          'image/jpeg',
-          0.84
-        );
-      } catch {
-        finish(null);
-      }
-    };
-
-    videoEl.onerror = () => {
-      window.clearTimeout(timer);
-      finish(null);
-    };
-
-    videoEl.src = objectUrl;
-  });
-}
-
 export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
   const {
     isFirebaseAdmin,
@@ -276,7 +183,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
   const [aiError, setAiError] = useState('');
   const [mediaSearch, setMediaSearch] = useState('');
   const [uploadingTarget, setUploadingTarget] = useState<
-    null | 'article-img' | 'video-file' | 'video-thumb' | 'category-img' | 'media-img' | 'media-video'
+    null | 'article-img' | 'video-thumb' | 'category-img' | 'media-img'
   >(null);
 
   // Categories, Daily Word & Prayers State
@@ -308,14 +215,39 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
   // Question Answering State
   const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
 
-  // Settings & Password State
+  // Settings, Google Analytics & Password State
   const [settingsForm, setSettingsForm] = useState<SiteSettingsRecord>(settings);
   const [newAdminPass, setNewAdminPass] = useState('');
   const [passNotice, setPassNotice] = useState('');
+  const [gaMeasurementId, setGaMeasurementId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('lh_ga_measurement_id') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [gaNotice, setGaNotice] = useState('');
 
   useEffect(() => {
     setSettingsForm(settings);
   }, [settings]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/public-config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { gaMeasurementId?: string } | null) => {
+        if (active && data?.gaMeasurementId) {
+          setGaMeasurementId(data.gaMeasurementId);
+        }
+      })
+      .catch(() => {
+        // Keep stored value
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -711,13 +643,13 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     showToast('Photograph saved to Media Library.');
   };
 
-  const uploadMediaFile = async (file: File, expectedKind: 'image' | 'video'): Promise<string> => {
+  const uploadMediaFile = async (file: File, _expectedKind: 'image' = 'image'): Promise<string> => {
     if (adminToken) {
       const res = await fetch('/api/admin/upload-media', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${adminToken}`,
-          'Content-Type': file.type || (expectedKind === 'video' ? 'video/mp4' : 'image/jpeg'),
+          'Content-Type': file.type || 'image/jpeg',
           'x-file-name': encodeURIComponent(file.name),
         },
         body: file,
@@ -727,10 +659,6 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
         throw new Error(data.error || 'Upload failed.');
       }
       return data.url;
-    }
-
-    if (expectedKind === 'video') {
-      throw new Error('Sign in with your administrator passcode to upload video files.');
     }
 
     return new Promise<string>((resolve, reject) => {
@@ -877,77 +805,6 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingVideo?.videoUrl]);
 
-  const handleVideoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
-    const defaultTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ') || 'Uploaded Video';
-    if (!editingVideo) {
-      startNewVideo({ title: defaultTitle });
-    }
-
-    setUploadingTarget('video-file');
-    try {
-      const [uploadedUrl, detectedDuration, thumbFile] = await Promise.all([
-        uploadMediaFile(file, 'video'),
-        readVideoDuration(file),
-        captureVideoThumbnailFile(file),
-      ]);
-
-      let uploadedThumbUrl = '';
-      if (thumbFile) {
-        try {
-          uploadedThumbUrl = await uploadMediaFile(thumbFile, 'image');
-        } catch {
-          uploadedThumbUrl = '';
-        }
-      }
-
-      setEditingVideo((prev) => {
-        const base: VideoRecord = prev || {
-          id: `vid-${Date.now()}`,
-          title: defaultTitle,
-          description: '',
-          category: 'Christian Reflections',
-          videoUrl: uploadedUrl,
-          thumbnailUrl: PHOTOS.heroLighthouse,
-          duration: detectedDuration || '01:00',
-          publishedDate: new Date().toISOString().slice(0, 10),
-          featured: false,
-          published: true,
-        };
-        const shouldSetThumb = Boolean(uploadedThumbUrl) && isAutoReplaceableThumb(base.thumbnailUrl);
-        return {
-          ...base,
-          title: base.title.trim() ? base.title : defaultTitle,
-          videoUrl: uploadedUrl,
-          duration: detectedDuration || base.duration,
-          thumbnailUrl: shouldSetThumb ? uploadedThumbUrl : base.thumbnailUrl,
-        };
-      });
-
-      await addMediaAsset({
-        id: `media-vid-${Date.now()}`,
-        title: defaultTitle,
-        altText: editingVideo?.title || defaultTitle,
-        folder: 'Videos',
-        url: uploadedUrl,
-        source: 'uploaded',
-        createdAt: new Date().toISOString(),
-      });
-      showToast(
-        uploadedThumbUrl
-          ? 'Video and cover thumbnail uploaded.'
-          : 'Video uploaded successfully.'
-      );
-    } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Could not upload video.');
-    } finally {
-      setUploadingTarget(null);
-    }
-  };
-
   const handleVideoThumbUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -1017,30 +874,6 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       showToast('Photo uploaded to Media Library.');
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Could not process uploaded image.');
-    } finally {
-      setUploadingTarget(null);
-    }
-  };
-
-  const handleUploadVideoToLibrary = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setUploadingTarget('media-video');
-    try {
-      const uploadedUrl = await uploadMediaFile(file, 'video');
-      await addMediaAsset({
-        id: `media-vid-${Date.now()}`,
-        title: file.name.replace(/\.[^/.]+$/, '') || 'Uploaded Video',
-        altText: file.name.replace(/\.[^/.]+$/, '') || 'Uploaded Video',
-        folder: 'Videos',
-        url: uploadedUrl,
-        source: 'uploaded',
-        createdAt: new Date().toISOString(),
-      });
-      showToast('Video uploaded to Media Library.');
-    } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Could not upload video.');
     } finally {
       setUploadingTarget(null);
     }
@@ -1121,6 +954,37 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     setPassNotice('Admin passcode updated.');
   };
 
+  const handleSaveAnalyticsId = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = gaMeasurementId.trim();
+    if (cleaned && !/^(G|GT)-[A-Z0-9]{4,20}$/i.test(cleaned) && !/^UA-\d{4,10}-\d{1,4}$/i.test(cleaned)) {
+      setGaNotice('Enter a valid Measurement ID (e.g. G-XXXXXXXXXX).');
+      return;
+    }
+    setGaNotice('');
+    try {
+      localStorage.setItem('lh_ga_measurement_id', cleaned);
+    } catch {
+      // Ignore storage limits
+    }
+    window.dispatchEvent(new CustomEvent('lk-ga-updated', { detail: cleaned }));
+
+    if (adminToken) {
+      const res = await fetch('/api/admin/analytics-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ gaMeasurementId: cleaned }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok) {
+        setGaNotice(data.error || 'Saved locally, but server sync failed.');
+        return;
+      }
+    }
+    setGaNotice(cleaned ? `Google Analytics (${cleaned}) is active.` : 'Google Analytics disabled.');
+    showToast('Google Analytics setting saved.');
+  };
+
   const tabs: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'dashboard', label: 'Overview', icon: <Layers className="w-4 h-4" /> },
     { id: 'articles', label: 'Articles & Blogs', icon: <FileText className="w-4 h-4" />, badge: articles.length },
@@ -1143,23 +1007,23 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       {/* Top CMS Studio Header */}
       <header className="sticky top-0 z-40 w-full bg-[#163B59] text-white border-b border-[#B69A62]/55 shadow-[0_6px_24px_rgba(12,35,54,0.16)]">
         <div className="h-[2px] w-full lk-brass-hairline" aria-hidden="true" />
-        <div className="w-full px-6 sm:px-10 lg:px-14 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
+        <div className="w-full px-4 sm:px-6 lg:px-14 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
             <span className="flex items-baseline gap-2 whitespace-nowrap">
-              <BrandWordmark className="text-2xl sm:text-[26px] leading-none text-white" />
-              <span className="font-serif italic text-lg text-[#D8C19B]">Studio</span>
+              <BrandWordmark className="text-xl sm:text-[26px] leading-none text-white" />
+              <span className="font-serif italic text-base sm:text-lg text-[#D8C19B]">Studio</span>
             </span>
             <span className="hidden md:inline font-engraved text-[10px] uppercase tracking-[0.16em] text-[#A8C6DA] whitespace-nowrap">
               {isFirebaseAdmin ? 'Firestore Connected' : 'Local Admin Session'}
             </span>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {!isFirebaseAdmin && (
               <button
                 type="button"
                 onClick={handleGoogleOwnerLogin}
-                className="px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[10px] uppercase tracking-[0.14em] font-medium whitespace-nowrap"
+                className="hidden sm:inline-flex px-3.5 lg:px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[10px] uppercase tracking-[0.14em] font-medium whitespace-nowrap"
               >
                 Connect Owner Firestore
               </button>
@@ -1167,10 +1031,10 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
             <button
               type="button"
               onClick={() => onNavigate('home')}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-white/25 text-[10px] uppercase tracking-[0.14em] font-medium hover:bg-white/10 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-full border border-white/25 text-[10px] uppercase tracking-[0.14em] font-medium hover:bg-white/10 whitespace-nowrap"
             >
               <Eye className="w-3.5 h-3.5" />
-              <span>View Website</span>
+              <span className="hidden xs:inline sm:inline">View Site</span>
             </button>
             <button
               type="button"
@@ -1178,7 +1042,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                 void signOutAll();
                 onNavigate('home');
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#D8C19B] text-[#163B59] text-[10px] uppercase tracking-[0.14em] font-semibold hover:bg-white whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-full bg-[#D8C19B] text-[#163B59] text-[10px] uppercase tracking-[0.14em] font-semibold hover:bg-white whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign Out</span>
@@ -1188,16 +1052,16 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       </header>
 
       {toast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#163B59] text-white border border-[#B69A62]/60 px-5 py-3 rounded-full shadow-xl text-xs font-medium flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-[#D8C19B]" />
-          <span>{toast}</span>
+        <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 bg-[#163B59] text-white border border-[#B69A62]/60 px-5 py-3 rounded-full shadow-xl text-xs font-medium flex items-center gap-2 max-w-[calc(100vw-2rem)]">
+          <CheckCircle2 className="w-4 h-4 text-[#D8C19B] shrink-0" />
+          <span className="truncate">{toast}</span>
         </div>
       )}
 
-      <div className="w-full px-6 sm:px-10 lg:px-14 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Sidebar Navigation */}
+      <div className="w-full px-4 sm:px-6 lg:px-14 py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+        {/* Sidebar Navigation (Horizontal scrollable tab bar on mobile/tablet, sidebar on desktop) */}
         <aside className="lg:col-span-3 space-y-3">
-          <div className="lk-folio-panel rounded-2xl p-2.5 space-y-1">
+          <div className="lk-folio-panel rounded-2xl p-2 lg:p-2.5 flex lg:flex-col gap-1 overflow-x-auto">
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -1205,11 +1069,11 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-medium transition-colors ${
+                  className={`shrink-0 lg:w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap ${
                     active ? 'bg-[#163B59] text-white shadow-xs' : 'text-[#2E4D66] hover:bg-[#FBF9F4]'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5">
+                  <span className="flex items-center gap-2 lg:gap-2.5">
                     {tab.icon}
                     <span>{tab.label}</span>
                   </span>
@@ -1233,10 +1097,10 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
           {/* OVERVIEW */}
           {activeTab === 'dashboard' && (
             <div className="space-y-6">
-              <div className="lk-folio-panel rounded-2xl p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="lk-folio-panel rounded-2xl p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <p className="font-engraved text-[10px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold">Admin Panel</p>
-                  <h1 className="font-serif font-semibold text-3xl mt-1">Content Publishing Studio</h1>
+                  <h1 className="font-serif font-semibold text-2xl sm:text-3xl mt-1">Content Publishing Studio</h1>
                 </div>
                 <div className="flex flex-wrap gap-2.5">
                   <button
@@ -1253,7 +1117,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                     className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#B69A62] text-white text-[10px] uppercase tracking-[0.16em] font-semibold hover:bg-[#9E834E]"
                   >
                     <VideoIcon className="w-3.5 h-3.5" />
-                    <span>Upload Video</span>
+                    <span>Add Video Link</span>
                   </button>
                   <button
                     type="button"
@@ -1890,67 +1754,41 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
             </div>
           )}
 
-          {/* VIDEOS UPLOAD & MANAGER */}
+          {/* VIDEOS LINK MANAGER */}
           {activeTab === 'videos' && (
-            <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-6">
+            <div className="bg-white border border-[#DFD2BA] rounded-xl p-5 sm:p-6 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-serif font-normal text-2xl">Videos Manager ({videos.length})</h2>
                   <p className="text-xs text-[#7A6238]">
-                    Upload MP4, WebM, or MOV video files directly or paste any YouTube / Vimeo link.
+                    Paste any YouTube, Vimeo, or external video link — thumbnails and titles fetch automatically.
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <label className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium cursor-pointer hover:bg-[#1E4D73] transition-colors">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{uploadingTarget === 'video-file' ? 'Uploading Video...' : 'Upload Video File'}</span>
-                    <input
-                      type="file"
-                      accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/*"
-                      disabled={uploadingTarget !== null}
-                      onChange={handleVideoFileUpload}
-                      className="hidden"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => startNewVideo()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-[#B69A62] bg-[#E9E0CE]/70 text-[#163B59] text-[10px] uppercase tracking-[0.16em] font-semibold hover:bg-[#E9E0CE]"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Video Link</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => startNewVideo()}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium hover:bg-[#1E4D73]"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Video Link</span>
+                </button>
               </div>
 
               {!editingVideo && (
                 <div className="p-5 rounded-xl bg-[#FBF9F4] border border-dashed border-[#B69A62]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <p className="font-serif text-lg text-[#163B59]">Publish a New Video or Sermon Recording</p>
+                    <p className="font-serif text-lg text-[#163B59]">Publish a New Study Video Link</p>
                     <p className="text-xs text-[#45637A]">
-                      Choose a video file from your device (auto-detects length &amp; cover frame) or paste any YouTube / Vimeo URL to fetch its thumbnail automatically.
+                      Paste any YouTube, Vimeo, or direct video URL to embed playback cleanly and fetch the thumbnail automatically.
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-2 shrink-0">
-                    <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#163B59] text-white text-xs font-medium cursor-pointer hover:bg-[#1E4D73]">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{uploadingTarget === 'video-file' ? 'Uploading...' : 'Choose Video File'}</span>
-                      <input
-                        type="file"
-                        accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/*"
-                        disabled={uploadingTarget !== null}
-                        onChange={handleVideoFileUpload}
-                        className="hidden"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => startNewVideo()}
-                      className="px-4 py-2 rounded-full border border-[#D8C19B] bg-white text-xs font-medium text-[#163B59] hover:border-[#163B59]"
-                    >
-                      Paste YouTube / Vimeo Link
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => startNewVideo()}
+                    className="px-5 py-2.5 rounded-full bg-[#163B59] text-white text-xs font-medium hover:bg-[#1E4D73] shrink-0"
+                  >
+                    Paste Video Link
+                  </button>
                 </div>
               )}
 
@@ -1998,31 +1836,18 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                       </div>
                     </div>
 
-                    {/* Video File Upload OR External Link */}
+                    {/* Video Link Source */}
                     <div className="space-y-3 p-4 rounded-xl bg-white border border-[#DFD2BA]">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="text-[11px] uppercase tracking-wider text-[#45637A] font-semibold">
-                          Video Source (Upload Video File or Paste YouTube / Vimeo Link)
-                        </label>
-                        <label className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#163B59] text-white text-xs font-medium cursor-pointer hover:bg-[#1E4D73] transition-colors">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>{uploadingTarget === 'video-file' ? 'Uploading Video...' : 'Upload Video File'}</span>
-                          <input
-                            type="file"
-                            accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/*"
-                            disabled={uploadingTarget !== null}
-                            onChange={handleVideoFileUpload}
-                            className="hidden"
-                          />
-                        </label>
-                      </div>
+                      <label className="block text-[11px] uppercase tracking-wider text-[#45637A] font-semibold">
+                        Video Link (YouTube, Vimeo, or Video URL)
+                      </label>
 
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                        <div className="sm:col-span-7 flex gap-2">
+                        <div className="sm:col-span-8 flex flex-col sm:flex-row gap-2">
                           <input
-                            type="text"
+                            type="url"
                             required
-                            placeholder="https://www.youtube.com/watch?v=... , youtu.be/..., Vimeo, or upload video"
+                            placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/... or Vimeo URL"
                             value={editingVideo.videoUrl}
                             onChange={(e) => {
                               const nextUrl = e.target.value;
@@ -2050,7 +1875,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                                   forceThumb: true,
                                 })
                               }
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#B69A62] bg-[#E9E0CE]/70 text-xs font-semibold text-[#163B59] hover:bg-[#E9E0CE] whitespace-nowrap shrink-0 disabled:opacity-50"
+                              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md border border-[#B69A62] bg-[#E9E0CE]/70 text-xs font-semibold text-[#163B59] hover:bg-[#E9E0CE] whitespace-nowrap shrink-0 disabled:opacity-50"
                             >
                               <RefreshCw className={`w-3.5 h-3.5 ${fetchingVideoMeta ? 'animate-spin' : ''}`} />
                               <span>{fetchingVideoMeta ? 'Fetching...' : 'Fetch Thumbnail'}</span>
@@ -2062,7 +1887,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                           placeholder="Duration (e.g. 12:40)"
                           value={editingVideo.duration}
                           onChange={(e) => setEditingVideo({ ...editingVideo, duration: e.target.value })}
-                          className="sm:col-span-5 px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                          className="sm:col-span-4 px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
                         />
                       </div>
 
@@ -2410,17 +2235,6 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                         className="hidden"
                       />
                     </label>
-                    <label className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#163B59] text-white text-xs font-medium cursor-pointer hover:bg-[#1E4D73]">
-                      <VideoIcon className="w-3.5 h-3.5" />
-                      <span>{uploadingTarget === 'media-video' ? 'Uploading Video...' : 'Upload Video'}</span>
-                      <input
-                        type="file"
-                        accept="video/mp4,video/webm,video/quicktime,video/*"
-                        disabled={uploadingTarget !== null}
-                        onChange={handleUploadVideoToLibrary}
-                        className="hidden"
-                      />
-                    </label>
                   </div>
                 </div>
 
@@ -2701,6 +2515,65 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                   Save Settings
                 </button>
               </form>
+
+              {/* GOOGLE ANALYTICS & SEO SETUP */}
+              <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-engraved text-[10px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold">
+                      Search &amp; Traffic Insights
+                    </p>
+                    <h2 className="font-serif font-normal text-2xl">SEO Setup &amp; Google Analytics</h2>
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold ${
+                      gaMeasurementId
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'bg-[#FBF9F4] text-[#7A6238] border border-[#D8C19B]'
+                    }`}
+                  >
+                    {gaMeasurementId ? `GA4 Active (${gaMeasurementId})` : 'GA4 Not Set'}
+                  </span>
+                </div>
+
+                <form onSubmit={handleSaveAnalyticsId} className="space-y-3">
+                  <label className="block text-[11px] uppercase tracking-wider text-[#45637A]">
+                    Google Analytics 4 Measurement ID
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <input
+                      type="text"
+                      placeholder="G-XXXXXXXXXX"
+                      value={gaMeasurementId}
+                      onChange={(e) => setGaMeasurementId(e.target.value)}
+                      className="flex-1 px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                    />
+                    <button
+                      type="submit"
+                      className="px-6 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium whitespace-nowrap"
+                    >
+                      Save Google Analytics
+                    </button>
+                  </div>
+                  {gaNotice && (
+                    <p className="text-xs text-[#163B59] flex items-center gap-1.5">
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{gaNotice}</span>
+                    </p>
+                  )}
+                </form>
+
+                <div className="pt-4 border-t border-[#EDE4D3] grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-[#2E4D66]">
+                  <div className="p-3.5 rounded-lg bg-[#FBF9F4] border border-[#DFD2BA] space-y-1">
+                    <p className="font-semibold text-[#163B59]">On-Page &amp; Social SEO Active</p>
+                    <p>Dynamic page titles, meta descriptions, canonical links, OpenGraph, and Twitter cards update automatically for every article and category.</p>
+                  </div>
+                  <div className="p-3.5 rounded-lg bg-[#FBF9F4] border border-[#DFD2BA] space-y-1">
+                    <p className="font-semibold text-[#163B59]">Crawler &amp; Schema Endpoints</p>
+                    <p>Schema.org JSON-LD (Organization, WebSite, Article) is active, alongside live <span className="font-mono">/robots.txt</span> and <span className="font-mono">/sitemap.xml</span> feeds.</p>
+                  </div>
+                </div>
+              </div>
 
               {adminToken && (
                 <form onSubmit={handleChangeAdminPass} className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-4">

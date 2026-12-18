@@ -29,18 +29,18 @@ export function SiteHeader({ currentRoute, onNavigate }: SiteHeaderProps) {
       {/* Subtle gilded brass top hairline */}
       <div className="h-[2px] w-full lk-brass-hairline" aria-hidden="true" />
 
-      <div className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 h-[72px] flex items-center justify-between gap-8">
+      <div className="w-full px-4 sm:px-6 md:px-8 lg:px-14 xl:px-20 h-[68px] sm:h-[72px] flex items-center justify-between gap-4 lg:gap-8">
         {/* Zone 1: Single Unbroken Blackletter Brand Wordmark */}
         <button
           type="button"
           onClick={() => handleNav('home')}
-          className="text-[26px] sm:text-[31px] leading-none text-white whitespace-nowrap shrink-0 hover:text-[#E9E0CE] transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D8C19B] rounded-sm"
+          className="text-[24px] sm:text-[28px] lg:text-[31px] leading-none text-white whitespace-nowrap shrink-0 hover:text-[#E9E0CE] transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D8C19B] rounded-sm"
         >
           <BrandWordmark />
         </button>
 
-        {/* Zone 2: Concise Single-Line Scholarly Navigation Links */}
-        <nav className="hidden md:flex items-center gap-8 lg:gap-11" aria-label="Primary navigation">
+        {/* Zone 2: Concise Single-Line Scholarly Navigation Links (Tablet & Desktop) */}
+        <nav className="hidden md:flex items-center gap-5 lg:gap-9 xl:gap-11" aria-label="Primary navigation">
           {navItems.map((item) => {
             const active =
               currentRoute === item.route ||
@@ -50,7 +50,7 @@ export function SiteHeader({ currentRoute, onNavigate }: SiteHeaderProps) {
                 key={item.route}
                 type="button"
                 onClick={() => handleNav(item.route)}
-                className={`group relative py-1.5 text-xs tracking-[0.15em] uppercase font-medium whitespace-nowrap shrink-0 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D8C19B] rounded-sm ${
+                className={`group relative py-1.5 text-[11px] lg:text-xs tracking-[0.13em] lg:tracking-[0.15em] uppercase font-medium whitespace-nowrap shrink-0 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D8C19B] rounded-sm ${
                   active ? 'text-[#E9E0CE]' : 'text-[#DCE7F0] hover:text-white'
                 }`}
               >
@@ -67,11 +67,11 @@ export function SiteHeader({ currentRoute, onNavigate }: SiteHeaderProps) {
         </nav>
 
         {/* Zone 3: Capsule Contact CTA (No public Sign In button) */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
           <button
             type="button"
             onClick={() => handleNav('contact')}
-            className="hidden sm:inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold tracking-wide rounded-full bg-[#D8C19B] text-[#163B59] hover:bg-[#E9E0CE] ring-1 ring-inset ring-white/40 border border-[#B69A62]/70 transition-all duration-200 whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white shadow-[0_4px_14px_rgba(12,35,54,0.25)]"
+            className="hidden sm:inline-flex items-center justify-center gap-2 px-4 md:px-4 lg:px-5 py-2 lg:py-2.5 text-xs font-semibold tracking-wide rounded-full bg-[#D8C19B] text-[#163B59] hover:bg-[#E9E0CE] ring-1 ring-inset ring-white/40 border border-[#B69A62]/70 transition-all duration-200 whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white shadow-[0_4px_14px_rgba(12,35,54,0.25)]"
           >
             <span>Contact Us</span>
             <ArrowRight className="w-3.5 h-3.5" />

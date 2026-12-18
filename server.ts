@@ -331,41 +331,31 @@ app.post('/api/admin/seo-assist', requireAdminAuth, async (req: Request, res: Re
   }
 });
 
-// Server-Side Media Upload (Images & Videos up to 100 MB)
-const UPLOAD_MIME_TO_EXT: Record<string, { ext: string; kind: 'image' | 'video' }> = {
+// Server-Side Image Upload (Images only — videos use external YouTube/Vimeo/video links)
+const UPLOAD_MIME_TO_EXT: Record<string, { ext: string; kind: 'image' }> = {
   'image/jpeg': { ext: '.jpg', kind: 'image' },
   'image/jpg': { ext: '.jpg', kind: 'image' },
   'image/png': { ext: '.png', kind: 'image' },
   'image/webp': { ext: '.webp', kind: 'image' },
   'image/gif': { ext: '.gif', kind: 'image' },
-  'video/mp4': { ext: '.mp4', kind: 'video' },
-  'video/x-m4v': { ext: '.m4v', kind: 'video' },
-  'video/webm': { ext: '.webm', kind: 'video' },
-  'video/quicktime': { ext: '.mov', kind: 'video' },
-  'video/ogg': { ext: '.ogv', kind: 'video' },
 };
 
-const UPLOAD_EXT_TO_KIND: Record<string, 'image' | 'video'> = {
+const UPLOAD_EXT_TO_KIND: Record<string, 'image'> = {
   '.jpg': 'image',
   '.jpeg': 'image',
   '.png': 'image',
   '.webp': 'image',
   '.gif': 'image',
-  '.mp4': 'video',
-  '.m4v': 'video',
-  '.webm': 'video',
-  '.mov': 'video',
-  '.ogv': 'video',
 };
 
 app.post(
   '/api/admin/upload-media',
   requireAdminAuth,
-  express.raw({ type: ['image/*', 'video/*', 'application/octet-stream'], limit: '150mb' }),
+  express.raw({ type: ['image/*', 'application/octet-stream'], limit: '15mb' }),
   async (req: Request, res: Response) => {
     const body = req.body;
     if (!Buffer.isBuffer(body) || body.length === 0) {
-      res.status(400).json({ error: 'No file data received.' });
+      res.status(400).json({ error: 'No image data received.' });
       return;
     }
 
@@ -385,7 +375,7 @@ app.post(
 
     if (!ext || !kind) {
       res.status(400).json({
-        error: 'Unsupported media format. Upload JPG, PNG, WebP, GIF images or MP4, WebM, MOV videos.',
+        error: 'Unsupported format. Please upload JPG, PNG, WebP, or GIF images.',
       });
       return;
     }
@@ -405,11 +395,11 @@ app.post(
       res.status(201).json({
         url: `/uploads/${filename}`,
         kind,
-        mimeType: contentType || (kind === 'video' ? 'video/mp4' : 'image/jpeg'),
+        mimeType: contentType || 'image/jpeg',
         size: body.length,
       });
     } catch {
-      res.status(500).json({ error: 'Unable to save uploaded media file.' });
+      res.status(500).json({ error: 'Unable to save uploaded image.' });
     }
   }
 );
@@ -542,6 +532,97 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
   }
 
   res.status(400).json({ error: 'Automatic thumbnail fetch supports YouTube and Vimeo links.' });
+});
+
+// Runtime SEO & Google Analytics Config
+const ANALYTICS_CONFIG_PATH = path.resolve(__dirname, '.lighthouse-analytics.json');
+
+function readGaMeasurementId(): string {
+  const fromEnv = (process.env.GA_MEASUREMENT_ID || process.env.VITE_GA_MEASUREMENT_ID || '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    if (fs.existsSync(ANALYTICS_CONFIG_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(ANALYTICS_CONFIG_PATH, 'utf8')) as { gaMeasurementId?: string };
+      return (parsed.gaMeasurementId || '').trim();
+    }
+  } catch {
+    // Ignore file read issues
+  }
+  return '';
+}
+
+app.get('/api/public-config', (_req: Request, res: Response) => {
+  res.json({ gaMeasurementId: readGaMeasurementId() });
+});
+
+app.post('/api/admin/analytics-config', requireAdminAuth, (req: Request, res: Response) => {
+  const raw = typeof req.body?.gaMeasurementId === 'string' ? req.body.gaMeasurementId.trim() : '';
+  if (raw && !/^(G|GT)-[A-Z0-9]{4,20}$/i.test(raw) && !/^UA-\d{4,10}-\d{1,4}$/i.test(raw)) {
+    res.status(400).json({ error: 'Enter a valid Google Analytics ID (e.g. G-XXXXXXXXXX).' });
+    return;
+  }
+  try {
+    fs.writeFileSync(ANALYTICS_CONFIG_PATH, JSON.stringify({ gaMeasurementId: raw }, null, 2), 'utf8');
+    res.json({ ok: true, gaMeasurementId: raw });
+  } catch {
+    res.status(500).json({ error: 'Unable to save analytics setting.' });
+  }
+});
+
+// Search Engine Robots & Dynamic Sitemap
+app.get('/robots.txt', (req: Request, res: Response) => {
+  const siteBase =
+    (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL' ? process.env.APP_URL : '') ||
+    `${req.protocol}://${req.get('host') || 'www.lighthousekeyes.com'}`;
+  const normalizedBase = siteBase.replace(/\/+$/, '');
+  res.type('text/plain').send(
+    [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /admin',
+      'Disallow: /api/',
+      '',
+      `Sitemap: ${normalizedBase}/sitemap.xml`,
+    ].join('\n')
+  );
+});
+
+app.get('/sitemap.xml', (req: Request, res: Response) => {
+  const siteBase =
+    (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL' ? process.env.APP_URL : '') ||
+    `${req.protocol}://${req.get('host') || 'www.lighthousekeyes.com'}`;
+  const base = siteBase.replace(/\/+$/, '');
+  const today = new Date().toISOString().slice(0, 10);
+
+  const staticPaths = [
+    '',
+    '/#/about',
+    '/#/articles',
+    '/#/bible-study',
+    '/#/daily-verse',
+    '/#/prayers',
+    '/#/videos',
+    '/#/communities',
+    '/#/contact',
+    '/#/category/inspirational',
+    '/#/category/wisdom',
+    '/#/category/healing',
+    '/#/category/society',
+    '/#/category/faith',
+    '/#/category/poetic-psalms',
+    '/#/category/questions',
+  ];
+
+  const urls = staticPaths
+    .map(
+      (p) =>
+        `  <url>\n    <loc>${base}${p || '/'}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>${p === '' ? '1.0' : '0.8'}</priority>\n  </url>`
+    )
+    .join('\n');
+
+  res
+    .type('application/xml')
+    .send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`);
 });
 
 async function startServer() {

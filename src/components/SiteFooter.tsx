@@ -16,9 +16,9 @@ export function SiteFooter({ onNavigate }: SiteFooterProps) {
       {/* Classical limestone fluted architectural frieze */}
       <div className="h-2.5 w-full limestone-fluted-rule border-b border-[#B69A62]/45" aria-hidden="true" />
 
-      <div className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 py-16 grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-10 items-center">
+      <div className="w-full px-5 sm:px-8 md:px-10 lg:px-14 xl:px-20 py-14 lg:py-16 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         {/* Column 1: Navigation & Resources */}
-        <div className="md:col-span-4 grid grid-cols-2 gap-8 text-xs text-[#2E4D66]">
+        <div className="lg:col-span-4 grid grid-cols-2 gap-8 text-xs text-[#2E4D66]">
           <div className="space-y-3">
             <p className="font-engraved text-[11px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold pb-1.5 border-b border-[#B69A62]/45">
               Publications
@@ -78,7 +78,7 @@ export function SiteFooter({ onNavigate }: SiteFooterProps) {
         </div>
 
         {/* Column 2: Centered Heritage Colophon Folio Box */}
-        <div className="md:col-span-5">
+        <div className="md:col-span-2 lg:col-span-5 lg:order-2 order-first md:order-last">
           <div className="relative bg-[#FBF9F4]/85 border border-[#B69A62]/65 ring-1 ring-inset ring-[#B69A62]/25 rounded-2xl px-6 sm:px-8 py-8 text-center space-y-3.5 shadow-[0_14px_38px_rgba(22,59,89,0.07)]">
             <div className="pointer-events-none absolute inset-2 rounded-xl border border-[#D8C19B]/40" aria-hidden="true" />
             <p className="font-engraved text-[10px] sm:text-[11px] uppercase tracking-[0.22em] text-[#7A6238] font-semibold">
@@ -99,7 +99,7 @@ export function SiteFooter({ onNavigate }: SiteFooterProps) {
         </div>
 
         {/* Column 3: Contact & Stewardship */}
-        <div className="md:col-span-3 md:text-right space-y-3 text-xs text-[#2E4D66]">
+        <div className="lg:col-span-3 lg:order-3 md:text-right space-y-3 text-xs text-[#2E4D66]">
           <p className="font-engraved text-[11px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold pb-1.5 border-b border-[#B69A62]/45 md:inline-block">
             Correspondence
           </p>

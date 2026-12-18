@@ -105,7 +105,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
     <div className="w-full bg-[#FBF9F4] text-[#163B59] lk-aura-surface">
       {/* 1. FULL-BLEED MASTER HERO — Lighthouse in Desert Earth, Sea, Open Sky & Greek Pillars */}
       <section className="relative w-full bg-[#163B59] text-white overflow-hidden">
-        <div className="relative w-full min-h-[610px] lg:min-h-[680px] flex items-center">
+        <div className="relative w-full min-h-[540px] sm:min-h-[600px] lg:min-h-[680px] flex items-center">
           {/* Full-bleed Master Landscape Photograph */}
           <img
             src={PHOTOS.heroLighthouse}
@@ -120,12 +120,12 @@ export function HomePage({ onNavigate }: HomePageProps) {
             aria-hidden="true"
           />
           <div
-            className="pointer-events-none absolute inset-4 sm:inset-6 border border-[#D8C19B]/25 rounded-2xl"
+            className="pointer-events-none absolute inset-3 sm:inset-6 border border-[#D8C19B]/25 rounded-2xl"
             aria-hidden="true"
           />
 
-          <div className="relative z-10 w-full px-6 sm:px-10 lg:px-14 xl:px-20 py-20 lg:py-24">
-            <div className="max-w-3xl space-y-6">
+          <div className="relative z-10 w-full px-5 sm:px-10 lg:px-14 xl:px-20 py-16 sm:py-20 lg:py-24">
+            <div className="max-w-3xl space-y-5 sm:space-y-6">
               <div className="flex flex-wrap items-center gap-3 text-xs text-[#E9E0CE]">
                 <span className="inline-block w-8 h-px bg-[#D8C19B]" aria-hidden="true" />
                 <span className="text-2xl sm:text-[28px] leading-none text-white">
@@ -137,21 +137,21 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 </span>
               </div>
 
-              <h1 className="font-serif font-medium text-[clamp(2.9rem,5.2vw,4.75rem)] leading-[1.03] tracking-[-0.015em] text-white text-balance drop-shadow-[0_2px_18px_rgba(12,35,54,0.35)]">
+              <h1 className="font-serif font-medium text-[clamp(2.35rem,5.2vw,4.75rem)] leading-[1.04] tracking-[-0.015em] text-white text-balance drop-shadow-[0_2px_18px_rgba(12,35,54,0.35)]">
                 Where the Word Sparks{' '}
                 <span className="italic text-[#D8C19B]">Dialogue</span>
               </h1>
 
-              <p className="text-base sm:text-lg text-[#F4EFE5] leading-relaxed font-normal max-w-xl">
+              <p className="text-sm sm:text-base lg:text-lg text-[#F4EFE5] leading-relaxed font-normal max-w-xl">
                 A journey of faith, wisdom, reflection and spiritual discovery. Explore the Word of God,
                 discover deeper meanings in Scripture, and find light for your journey through life.
               </p>
 
-              <div className="flex flex-wrap items-center gap-4 pt-2">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3.5 sm:gap-4 pt-2">
                 <button
                   type="button"
                   onClick={() => onNavigate('articles')}
-                  className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#E9E0CE] ring-1 ring-inset ring-white/40 border border-[#B69A62]/70 transition-all duration-200 whitespace-nowrap shadow-[0_10px_26px_rgba(12,35,54,0.3)]"
+                  className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-full bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#E9E0CE] ring-1 ring-inset ring-white/40 border border-[#B69A62]/70 transition-all duration-200 whitespace-nowrap shadow-[0_10px_26px_rgba(12,35,54,0.3)]"
                 >
                   <span>Explore Articles</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -159,7 +159,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('about')}
-                  className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full border border-[#E9E0CE]/65 bg-[#163B59]/55 backdrop-blur-sm text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-white/15 hover:border-[#D8C19B] transition-colors duration-200 whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full border border-[#E9E0CE]/65 bg-[#163B59]/55 backdrop-blur-sm text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-white/15 hover:border-[#D8C19B] transition-colors duration-200 whitespace-nowrap"
                 >
                   <span>Discover Our Mission</span>
                 </button>
@@ -355,7 +355,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
         </div>
 
         {/* Lead 3 Photographic Categories */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
           {categories.slice(0, 3).map((cat, idx) => (
             <button
               key={cat.id}
@@ -440,7 +440,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
             {visibleEssayTrio.map((article) => (
               <div
                 key={article.id}
@@ -653,13 +653,15 @@ export function HomePage({ onNavigate }: HomePageProps) {
       </section>
 
       {/* 7. FULL-BLEED COASTAL-DESERT-PILLARS HORIZON STRIP */}
-      <section className="w-full grid grid-cols-2 sm:grid-cols-5 border-t border-[#B69A62]/60">
-        {galleryItems.map((item) => (
+      <section className="w-full grid grid-cols-2 md:grid-cols-5 border-t border-[#B69A62]/60">
+        {galleryItems.map((item, idx) => (
           <button
             key={item.label}
             type="button"
             onClick={() => onNavigate(item.route, item.param)}
-            className="relative aspect-[4/3] overflow-hidden bg-[#E9E0CE] group text-left border-r border-[#B69A62]/30 last:border-r-0"
+            className={`relative aspect-[4/3] overflow-hidden bg-[#E9E0CE] group text-left border-r border-b md:border-b-0 border-[#B69A62]/30 last:border-r-0 ${
+              idx === 4 ? 'col-span-2 md:col-span-1 aspect-[16/7] md:aspect-[4/3]' : ''
+            }`}
           >
             <img
               src={item.img}

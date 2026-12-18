@@ -12,6 +12,7 @@ import { HomePage } from './pages/HomePage';
 import { ArticlesLibraryPage } from './pages/ArticlesLibraryPage';
 import { ChristianResourcesPages } from './pages/ChristianResourcesPages';
 import { AdminPortalPage } from './pages/AdminPortalPage';
+import { SeoAndAnalytics } from './components/SeoAndAnalytics';
 
 interface RouteState {
   route: AppRoute;
@@ -99,6 +100,7 @@ function AppShell() {
 
   return (
     <div className="min-h-screen w-full flex flex-col bg-[#FBF9F4] text-[#163B59] overflow-x-clip">
+      <SeoAndAnalytics route={state.route} param={state.param} />
       {!isAdminView && (
         <SiteHeader currentRoute={state.route} onNavigate={handleNavigate} />
       )}
