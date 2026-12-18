@@ -15,9 +15,39 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '2mb' }));
 
-const UPLOADS_DIR = path.resolve(__dirname, 'uploads');
+const UPLOADS_DIR = process.env.UPLOADS_DIR?.trim()
+  ? path.resolve(process.env.UPLOADS_DIR.trim())
+  : path.resolve(__dirname, 'uploads');
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 app.use('/uploads', express.static(UPLOADS_DIR));
+
+function readFirebaseStorageTarget(): { projectId: string; databaseId: string } {
+  const envProject = (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '').trim();
+  const envDb = (
+    process.env.FIREBASE_FIRESTORE_DATABASE_ID ||
+    process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
+    ''
+  ).trim();
+  if (envProject && envDb) {
+    return { projectId: envProject, databaseId: envDb };
+  }
+  try {
+    const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as {
+        projectId?: string;
+        firestoreDatabaseId?: string;
+      };
+      return {
+        projectId: envProject || cfg.projectId || '',
+        databaseId: envDb || cfg.firestoreDatabaseId || '(default)',
+      };
+    }
+  } catch {
+    // Ignore unreadable config file
+  }
+  return { projectId: envProject, databaseId: envDb || '(default)' };
+}
 
 // Runtime session signing secret (read from env or ephemeral random bytes)
 const SESSION_SECRET = process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -551,8 +581,74 @@ function readGaMeasurementId(): string {
   return '';
 }
 
+app.get('/api/health', (_req: Request, res: Response) => {
+  const fb = readFirebaseStorageTarget();
+  res.json({
+    ok: true,
+    status: 'ready',
+    storage: fb.projectId ? 'firestore' : 'local',
+  });
+});
+
 app.get('/api/public-config', (_req: Request, res: Response) => {
-  res.json({ gaMeasurementId: readGaMeasurementId() });
+  res.json({
+    gaMeasurementId: readGaMeasurementId(),
+    persistentUploads: Boolean(process.env.UPLOADS_DIR?.trim()),
+  });
+});
+
+// Serve Firestore-stored media images via short /api/media-image/:id URLs
+app.get('/api/media-image/:id', async (req: Request, res: Response) => {
+  const rawId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(rawId)) {
+    res.status(400).json({ error: 'Invalid media ID.' });
+    return;
+  }
+
+  const { projectId, databaseId } = readFirebaseStorageTarget();
+  if (!projectId) {
+    res.status(404).json({ error: 'Firebase storage is not configured.' });
+    return;
+  }
+
+  const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId || '(default)')}/documents/media/${encodeURIComponent(rawId)}`;
+
+  try {
+    const fsRes = await fetch(docUrl, { signal: AbortSignal.timeout(5000) });
+    if (!fsRes.ok) {
+      res.status(404).json({ error: 'Media item not found.' });
+      return;
+    }
+    const docJson = (await fsRes.json()) as {
+      fields?: { url?: { stringValue?: string } };
+    };
+    const storedUrl = docJson.fields?.url?.stringValue?.trim() || '';
+    if (!storedUrl) {
+      res.status(404).json({ error: 'Media URL is empty.' });
+      return;
+    }
+
+    const dataMatch = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i.exec(storedUrl);
+    if (dataMatch) {
+      const mimeType = dataMatch[1].toLowerCase();
+      const buffer = Buffer.from(dataMatch[2], 'base64');
+      res
+        .status(200)
+        .type(mimeType)
+        .set('Cache-Control', 'public, max-age=31536000, immutable')
+        .send(buffer);
+      return;
+    }
+
+    if (storedUrl.startsWith('/') || storedUrl.startsWith('https://') || storedUrl.startsWith('http://')) {
+      res.redirect(302, storedUrl);
+      return;
+    }
+
+    res.status(404).json({ error: 'Unsupported media URL format.' });
+  } catch {
+    res.status(502).json({ error: 'Unable to fetch media from Firestore.' });
+  }
 });
 
 app.post('/api/admin/analytics-config', requireAdminAuth, (req: Request, res: Response) => {
@@ -637,6 +733,9 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else if (fs.existsSync(distDir)) {
+    app.use('/api', (_req, res) => {
+      res.status(404).json({ error: 'API endpoint not found.' });
+    });
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));

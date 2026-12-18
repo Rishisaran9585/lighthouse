@@ -332,7 +332,16 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     try {
       await signInAdminWithGoogle();
     } catch (err: unknown) {
-      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
+      if (msg.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        const guidance = `Add "${host}" to Firebase Console -> Authentication -> Settings -> Authorized domains to enable Owner Firestore sync here.`;
+        setAuthError(guidance);
+        showToast(guidance);
+        return;
+      }
+      setAuthError(msg);
+      showToast(msg);
     }
   };
 
@@ -643,6 +652,25 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     showToast('Photograph saved to Media Library.');
   };
 
+  const readCompressedImageDataUrl = (file: File): Promise<string> =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        if (typeof reader.result !== 'string') {
+          reject(new Error('Invalid image file.'));
+          return;
+        }
+        try {
+          const compressed = await compressDataUrlForFirestore(reader.result, 280000);
+          resolve(compressed);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      reader.onerror = () => reject(new Error('Could not read image file.'));
+      reader.readAsDataURL(file);
+    });
+
   const uploadMediaFile = async (file: File, _expectedKind: 'image' = 'image'): Promise<string> => {
     if (adminToken) {
       const res = await fetch('/api/admin/upload-media', {
@@ -661,23 +689,39 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       return data.url;
     }
 
-    return new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = async () => {
-        if (typeof reader.result !== 'string') {
-          reject(new Error('Invalid image file.'));
-          return;
-        }
-        try {
-          const compressed = await compressDataUrlForFirestore(reader.result, 280000);
-          resolve(compressed);
-        } catch (err) {
-          reject(err);
-        }
-      };
-      reader.onerror = () => reject(new Error('Could not read image file.'));
-      reader.readAsDataURL(file);
+    return readCompressedImageDataUrl(file);
+  };
+
+  const uploadAndPersistImage = async (
+    file: File,
+    meta: { title: string; altText: string }
+  ): Promise<string> => {
+    const mediaId = `media-up-${Date.now()}`;
+    if (isFirebaseAdmin) {
+      const compressedDataUrl = await readCompressedImageDataUrl(file);
+      await addMediaAsset({
+        id: mediaId,
+        title: meta.title,
+        altText: meta.altText,
+        folder: 'Firestore Uploads',
+        url: compressedDataUrl,
+        source: 'uploaded',
+        createdAt: new Date().toISOString(),
+      });
+      return `/api/media-image/${mediaId}`;
+    }
+
+    const uploadedUrl = await uploadMediaFile(file, 'image');
+    await addMediaAsset({
+      id: mediaId,
+      title: meta.title,
+      altText: meta.altText,
+      folder: 'Uploads',
+      url: uploadedUrl,
+      source: 'uploaded',
+      createdAt: new Date().toISOString(),
     });
+    return uploadedUrl;
   };
 
   const handleArticleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -686,18 +730,12 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     if (!file || !editingArticle) return;
     setUploadingTarget('article-img');
     try {
-      const uploadedUrl = await uploadMediaFile(file, 'image');
-      setEditingArticle({ ...editingArticle, imageUrl: uploadedUrl });
-      await addMediaAsset({
-        id: `media-up-${Date.now()}`,
+      const resolvedUrl = await uploadAndPersistImage(file, {
         title: file.name.replace(/\.[^/.]+$/, '') || 'Article Cover',
         altText: editingArticle.title || file.name.replace(/\.[^/.]+$/, ''),
-        folder: 'Uploads',
-        url: uploadedUrl,
-        source: 'uploaded',
-        createdAt: new Date().toISOString(),
       });
-      showToast('Article photo uploaded.');
+      setEditingArticle({ ...editingArticle, imageUrl: resolvedUrl });
+      showToast(isFirebaseAdmin ? 'Article photo saved to Firestore.' : 'Article photo uploaded.');
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Could not upload photo.');
     } finally {
@@ -811,18 +849,12 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     if (!file || !editingVideo) return;
     setUploadingTarget('video-thumb');
     try {
-      const uploadedUrl = await uploadMediaFile(file, 'image');
-      setEditingVideo({ ...editingVideo, thumbnailUrl: uploadedUrl });
-      await addMediaAsset({
-        id: `media-up-${Date.now()}`,
+      const resolvedUrl = await uploadAndPersistImage(file, {
         title: file.name.replace(/\.[^/.]+$/, '') || 'Video Cover',
         altText: editingVideo.title || file.name.replace(/\.[^/.]+$/, ''),
-        folder: 'Uploads',
-        url: uploadedUrl,
-        source: 'uploaded',
-        createdAt: new Date().toISOString(),
       });
-      showToast('Video thumbnail uploaded.');
+      setEditingVideo({ ...editingVideo, thumbnailUrl: resolvedUrl });
+      showToast(isFirebaseAdmin ? 'Video thumbnail saved to Firestore.' : 'Video thumbnail uploaded.');
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Could not upload thumbnail.');
     } finally {
@@ -836,18 +868,12 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     if (!file || !editingCategory) return;
     setUploadingTarget('category-img');
     try {
-      const uploadedUrl = await uploadMediaFile(file, 'image');
-      setEditingCategory({ ...editingCategory, imageUrl: uploadedUrl });
-      await addMediaAsset({
-        id: `media-up-${Date.now()}`,
+      const resolvedUrl = await uploadAndPersistImage(file, {
         title: file.name.replace(/\.[^/.]+$/, '') || editingCategory.name,
         altText: editingCategory.name,
-        folder: 'Uploads',
-        url: uploadedUrl,
-        source: 'uploaded',
-        createdAt: new Date().toISOString(),
       });
-      showToast('Category image uploaded.');
+      setEditingCategory({ ...editingCategory, imageUrl: resolvedUrl });
+      showToast(isFirebaseAdmin ? 'Category image saved to Firestore.' : 'Category image uploaded.');
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Could not upload category image.');
     } finally {
@@ -861,17 +887,11 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     if (!file) return;
     setUploadingTarget('media-img');
     try {
-      const uploadedUrl = await uploadMediaFile(file, 'image');
-      await addMediaAsset({
-        id: `media-up-${Date.now()}`,
+      await uploadAndPersistImage(file, {
         title: file.name.replace(/\.[^/.]+$/, '') || 'Uploaded Photo',
         altText: file.name.replace(/\.[^/.]+$/, '') || 'Uploaded Photo',
-        folder: 'Uploads',
-        url: uploadedUrl,
-        source: 'uploaded',
-        createdAt: new Date().toISOString(),
       });
-      showToast('Photo uploaded to Media Library.');
+      showToast(isFirebaseAdmin ? 'Photo saved to Firestore Media Library.' : 'Photo uploaded to Media Library.');
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Could not process uploaded image.');
     } finally {
@@ -2346,7 +2366,10 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                             <button
                               type="button"
                               onClick={() => {
-                                void navigator.clipboard?.writeText(m.url);
+                                const shareableUrl = m.url.startsWith('data:')
+                                  ? `/api/media-image/${m.id}`
+                                  : m.url;
+                                void navigator.clipboard?.writeText(shareableUrl);
                                 showToast(isVid ? 'Video URL copied.' : 'Image URL copied.');
                               }}
                               className="underline text-[#163B59]"
