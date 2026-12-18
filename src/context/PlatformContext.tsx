@@ -1161,7 +1161,17 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const addMediaAsset = async (asset: MediaRecord) => {
     const cleanId = asset.id.replace(/[^a-zA-Z0-9_-]/g, '-');
     const cleanAsset: MediaRecord = { ...asset, id: cleanId };
-    const nextList = [cleanAsset, ...liveRef.current.media];
+
+    if (isFirebaseAdmin) {
+      try {
+        const { id: _ignored, ...docPayload } = cleanAsset;
+        await setDoc(doc(db, 'media', cleanId), docPayload);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `media/${cleanId}`);
+      }
+    }
+
+    const nextList = [cleanAsset, ...liveRef.current.media.filter((m) => m.id !== cleanId)];
     const nextDeleted = {
       ...liveRef.current.deletedIds,
       media: liveRef.current.deletedIds.media.filter((id) => id !== cleanId),
@@ -1170,19 +1180,6 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     setMedia(nextList);
 
     await persistCmsSnapshot({ media: nextList, deletedIds: nextDeleted });
-
-    if (isFirebaseAdmin) {
-      try {
-        if (!liveRef.current.firestoreSeeded) {
-          await syncSnapshotToFirestore({ ...liveRef.current, media: nextList, deletedIds: nextDeleted });
-        } else {
-          const { id: _ignored, ...docPayload } = cleanAsset;
-          await setDoc(doc(db, 'media', cleanId), docPayload);
-        }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, `media/${cleanId}`);
-      }
-    }
   };
 
   const deleteMediaAsset = async (mediaId: string) => {

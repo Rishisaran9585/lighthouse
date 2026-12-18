@@ -4,7 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { GoogleGenAI } from '@google/genai';
 
 dotenv.config();
 
@@ -147,17 +146,6 @@ function requireAdminAuth(req: Request, res: Response, next: NextFunction): void
   next();
 }
 
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    return null;
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
-}
-
 // Admin Authentication & Bootstrap Routes
 app.get('/api/admin/status', (_req: Request, res: Response) => {
   const hasEnvPasscode = Boolean(process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length > 0);
@@ -242,123 +230,6 @@ app.post('/api/admin/change-password', requireAdminAuth, (req: Request, res: Res
   const { salt, hash } = hashPassword(newPassword);
   claimedAdminCredential = { salt, hash, mustChangePassword: false };
   res.json({ ok: true });
-});
-
-// Server-Side Gemini API: Craft Photorealistic Image Prompt & Generate Photo
-app.post('/api/admin/craft-image-prompt', requireAdminAuth, async (req: Request, res: Response) => {
-  const ai = getGeminiClient();
-  if (!ai) {
-    res.status(503).json({ error: 'GEMINI_API_KEY is not configured in Settings > Secrets.' });
-    return;
-  }
-
-  const title = typeof req.body?.title === 'string' ? req.body.title.slice(0, 180) : '';
-  const category = typeof req.body?.category === 'string' ? req.body.category.slice(0, 80) : 'Inspirational';
-  const excerpt = typeof req.body?.excerpt === 'string' ? req.body.excerpt.slice(0, 600) : '';
-
-  if (!title) {
-    res.status(400).json({ error: 'Article title is required.' });
-    return;
-  }
-
-  try {
-    const interaction = await ai.interactions.create({
-      model: 'gemini-4-hydrogen',
-      input: `Write one rich, photorealistic editorial photography prompt for a Christian article titled "${title}" in category "${category}". Summary: "${excerpt}". Maintain visual harmony with Lighthouse Keyes: natural sunlit desert sand (#D8C19B), warm limestone (#E9E0CE), deep ocean blue (#163B59), and open sky blue (#78A9C5), incorporating authentic landscapes, open Bibles, coastal lighthouses, or subtle weathered stone columns where appropriate. Strictly forbid text, logos, cartoons, vector art, or illustrations. Output only the photography prompt sentence(s).`,
-      store: false,
-    });
-    res.json({ prompt: interaction.output_text?.trim() || '' });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to craft image prompt.';
-    res.status(502).json({ error: message });
-  }
-});
-
-app.post('/api/admin/generate-image', requireAdminAuth, async (req: Request, res: Response) => {
-  const ai = getGeminiClient();
-  if (!ai) {
-    res.status(503).json({ error: 'GEMINI_API_KEY is not configured in Settings > Secrets.' });
-    return;
-  }
-
-  const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 1000) : '';
-  const aspectRatio = typeof req.body?.aspectRatio === 'string' ? req.body.aspectRatio : '4:3';
-  const allowedRatios = new Set(['1:1', '3:4', '4:3', '16:9', '3:2']);
-  const safeRatio = allowedRatios.has(aspectRatio) ? aspectRatio : '4:3';
-
-  if (!prompt) {
-    res.status(400).json({ error: 'Please provide an image prompt.' });
-    return;
-  }
-
-  const photographicPrompt = `${prompt} Photorealistic editorial photograph in natural coastal-desert sunlight matching warm limestone, desert sand, deep ocean blue, and clear sky blue tones, Leica 35mm photography, realistic shadows and authentic textures. Strictly no text, no typography, no logos, no vector art, no cartoon style, no flat illustration.`;
-
-  try {
-    const interaction = await ai.interactions.create({
-      model: 'gemini-3.1-flash-lite-image',
-      input: photographicPrompt,
-      response_format: {
-        type: 'image',
-        aspect_ratio: safeRatio as '1:1' | '3:4' | '4:3' | '16:9' | '3:2',
-      },
-      store: false,
-    });
-
-    const img = interaction.output_image;
-    if (!img?.data) {
-      res.status(502).json({ error: 'No image data returned by Gemini.' });
-      return;
-    }
-
-    const mimeType = img.mime_type || 'image/jpeg';
-    res.json({
-      dataUrl: `data:${mimeType};base64,${img.data}`,
-      mimeType,
-      promptUsed: photographicPrompt,
-    });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Image generation request failed.';
-    res.status(502).json({ error: message });
-  }
-});
-
-app.post('/api/admin/seo-assist', requireAdminAuth, async (req: Request, res: Response) => {
-  const ai = getGeminiClient();
-  if (!ai) {
-    res.status(503).json({ error: 'GEMINI_API_KEY is not configured in Settings > Secrets.' });
-    return;
-  }
-  const title = typeof req.body?.title === 'string' ? req.body.title.slice(0, 180) : '';
-  const excerpt = typeof req.body?.excerpt === 'string' ? req.body.excerpt.slice(0, 600) : '';
-  if (!title) {
-    res.status(400).json({ error: 'Article title is required.' });
-    return;
-  }
-
-  try {
-    const interaction = await ai.interactions.create({
-      model: 'gemini-4-hydrogen',
-      input: `Given the Christian editorial article titled "${title}" (${excerpt}), suggest a concise SEO title (max 60 chars) and meta description (max 155 chars).`,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            seoTitle: { type: 'string' },
-            seoDescription: { type: 'string' },
-          },
-          required: ['seoTitle', 'seoDescription'],
-        },
-      },
-    });
-    const parsed = JSON.parse(interaction.output_text || '{}');
-    res.json(parsed);
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'SEO assistant failed.';
-    res.status(502).json({ error: message });
-  }
 });
 
 // Server-Side Image Upload (Images only — videos use external YouTube/Vimeo/video links)
@@ -597,7 +468,27 @@ app.get('/api/public-config', (_req: Request, res: Response) => {
   });
 });
 
-// Serve Firestore-stored media images via short /api/media-image/:id URLs
+const CMS_STATE_PATH = process.env.UPLOADS_DIR?.trim()
+  ? path.resolve(process.env.UPLOADS_DIR.trim(), '.lighthouse-cms.json')
+  : path.resolve(__dirname, '.lighthouse-cms.json');
+
+function sendMediaUrlResponse(res: Response, storedUrl: string, cacheControl: string): boolean {
+  const dataMatch = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i.exec(storedUrl);
+  if (dataMatch) {
+    const mimeType = dataMatch[1].toLowerCase();
+    const buffer = Buffer.from(dataMatch[2], 'base64');
+    res.status(200).type(mimeType).set('Cache-Control', cacheControl).send(buffer);
+    return true;
+  }
+  if (storedUrl.startsWith('/') || storedUrl.startsWith('https://') || storedUrl.startsWith('http://')) {
+    res.set('Cache-Control', cacheControl);
+    res.redirect(302, storedUrl);
+    return true;
+  }
+  return false;
+}
+
+// Serve Firestore-stored (or server-CMS-cached) media images via /api/media-image/:id
 app.get('/api/media-image/:id', async (req: Request, res: Response) => {
   const rawId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(rawId)) {
@@ -606,54 +497,44 @@ app.get('/api/media-image/:id', async (req: Request, res: Response) => {
   }
 
   const { projectId, databaseId } = readFirebaseStorageTarget();
-  if (!projectId) {
-    res.status(404).json({ error: 'Firebase storage is not configured.' });
-    return;
+  if (projectId) {
+    const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId || '(default)')}/documents/media/${encodeURIComponent(rawId)}`;
+    try {
+      const fsRes = await fetch(docUrl, { signal: AbortSignal.timeout(5000) });
+      if (fsRes.ok) {
+        const docJson = (await fsRes.json()) as {
+          fields?: { url?: { stringValue?: string } };
+        };
+        const storedUrl = docJson.fields?.url?.stringValue?.trim() || '';
+        if (storedUrl && sendMediaUrlResponse(res, storedUrl, 'public, max-age=31536000, immutable')) {
+          return;
+        }
+      }
+    } catch {
+      // Fall through to local CMS cache lookup
+    }
   }
-
-  const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId || '(default)')}/documents/media/${encodeURIComponent(rawId)}`;
 
   try {
-    const fsRes = await fetch(docUrl, { signal: AbortSignal.timeout(5000) });
-    if (!fsRes.ok) {
-      res.status(404).json({ error: 'Media item not found.' });
-      return;
+    if (fs.existsSync(CMS_STATE_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(CMS_STATE_PATH, 'utf8')) as {
+        media?: Array<{ id?: string; url?: string }>;
+      };
+      const localMatch = Array.isArray(parsed.media)
+        ? parsed.media.find((item) => item?.id === rawId && typeof item.url === 'string' && item.url.trim())
+        : undefined;
+      if (localMatch?.url && sendMediaUrlResponse(res, localMatch.url.trim(), 'public, max-age=86400')) {
+        return;
+      }
     }
-    const docJson = (await fsRes.json()) as {
-      fields?: { url?: { stringValue?: string } };
-    };
-    const storedUrl = docJson.fields?.url?.stringValue?.trim() || '';
-    if (!storedUrl) {
-      res.status(404).json({ error: 'Media URL is empty.' });
-      return;
-    }
-
-    const dataMatch = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i.exec(storedUrl);
-    if (dataMatch) {
-      const mimeType = dataMatch[1].toLowerCase();
-      const buffer = Buffer.from(dataMatch[2], 'base64');
-      res
-        .status(200)
-        .type(mimeType)
-        .set('Cache-Control', 'public, max-age=31536000, immutable')
-        .send(buffer);
-      return;
-    }
-
-    if (storedUrl.startsWith('/') || storedUrl.startsWith('https://') || storedUrl.startsWith('http://')) {
-      res.redirect(302, storedUrl);
-      return;
-    }
-
-    res.status(404).json({ error: 'Unsupported media URL format.' });
   } catch {
-    res.status(502).json({ error: 'Unable to fetch media from Firestore.' });
+    // Ignore local CMS file read errors
   }
-});
 
-const CMS_STATE_PATH = process.env.UPLOADS_DIR?.trim()
-  ? path.resolve(process.env.UPLOADS_DIR.trim(), '.lighthouse-cms.json')
-  : path.resolve(__dirname, '.lighthouse-cms.json');
+  // Graceful editorial fallback for orphaned legacy media references so UI never shows 404 images
+  res.set('Cache-Control', 'no-store');
+  res.redirect(302, '/src/assets/images/desert_dawn_coast_1797574248182.jpg');
+});
 
 app.get('/api/cms-state', (_req: Request, res: Response) => {
   try {

@@ -11,8 +11,6 @@ services:
         value: production
       - key: APP_URL
         value: https://www.lighthousekeyes.com
-      - key: GEMINI_API_KEY
-        sync: false
       - key: ADMIN_PASSCODE
         sync: false
       - key: ADMIN_SESSION_SECRET

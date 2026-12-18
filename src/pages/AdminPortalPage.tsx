@@ -17,7 +17,6 @@ import {
   Plus,
   RefreshCw,
   Settings as SettingsIcon,
-  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -186,20 +185,14 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
   // Article / Blog Editor State
   const [editingArticle, setEditingArticle] = useState<ArticleRecord | null>(null);
   const [previewArticleMode, setPreviewArticleMode] = useState(false);
-  const [seoSuggestion, setSeoSuggestion] = useState<{ seoTitle: string; seoDescription: string } | null>(null);
-  const [seoLoading, setSeoLoading] = useState(false);
 
   // Bible Study Editor State
   const [editingStudy, setEditingStudy] = useState<BibleBookStudy | null>(null);
 
-  // Media / AI Photo Studio & Upload State
-  const [aiPrompt, setAiPrompt] = useState('');
-  const [aiAspectRatio, setAiAspectRatio] = useState<'4:3' | '16:9' | '3:2' | '1:1' | '3:4'>('4:3');
-  const [aiGeneratedPreview, setAiGeneratedPreview] = useState<string | null>(null);
-  const [aiMediaTitle, setAiMediaTitle] = useState('');
-  const [aiMediaAlt, setAiMediaAlt] = useState('');
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiError, setAiError] = useState('');
+  // Media Library & Upload State
+  const [mediaLinkUrl, setMediaLinkUrl] = useState('');
+  const [mediaLinkTitle, setMediaLinkTitle] = useState('');
+  const [mediaLinkAlt, setMediaLinkAlt] = useState('');
   const [mediaSearch, setMediaSearch] = useState('');
   const [uploadingTarget, setUploadingTarget] = useState<
     null | 'article-img' | 'video-thumb' | 'category-img' | 'media-img'
@@ -507,7 +500,6 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
   const pendingQuestions = questions.filter((q) => q.status === 'pending');
 
   const startNewArticle = () => {
-    setSeoSuggestion(null);
     setPreviewArticleMode(false);
     setEditingArticle({
       id: `art-${Date.now()}`,
@@ -611,117 +603,6 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     showToast('Bible Study guide saved.');
   };
 
-  const handleSeoAssist = async () => {
-    if (!editingArticle || !editingArticle.title.trim()) {
-      showToast('Enter a title first.');
-      return;
-    }
-    if (!adminToken) {
-      showToast('Enter your Admin Passcode on sign-in to enable server AI tools.');
-      return;
-    }
-    setSeoLoading(true);
-    try {
-      const res = await fetch('/api/admin/seo-assist', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-        body: JSON.stringify({ title: editingArticle.title, excerpt: editingArticle.excerpt }),
-      });
-      const data = (await res.json()) as { seoTitle?: string; seoDescription?: string; error?: string };
-      if (!res.ok) {
-        showToast(data.error || 'SEO suggestion failed.');
-        return;
-      }
-      if (data.seoTitle && data.seoDescription) {
-        setSeoSuggestion({ seoTitle: data.seoTitle, seoDescription: data.seoDescription });
-      }
-    } catch {
-      showToast('Unable to reach SEO assistant.');
-    } finally {
-      setSeoLoading(false);
-    }
-  };
-
-  const handleCraftPromptFromArticle = async (art: ArticleRecord) => {
-    if (!adminToken) {
-      setAiError('Sign in with Admin Passcode to use the server-side AI Photo Studio.');
-      return;
-    }
-    setAiError('');
-    setAiBusy(true);
-    try {
-      const res = await fetch('/api/admin/craft-image-prompt', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-        body: JSON.stringify({ title: art.title, category: art.category, excerpt: art.excerpt }),
-      });
-      const data = (await res.json()) as { prompt?: string; error?: string };
-      if (!res.ok) {
-        setAiError(data.error || 'Failed to craft prompt.');
-        return;
-      }
-      if (data.prompt) {
-        setAiPrompt(data.prompt);
-        setAiMediaTitle(art.title);
-        setAiMediaAlt(`Photorealistic editorial photograph for ${art.title}`);
-        setActiveTab('media');
-      }
-    } catch {
-      setAiError('Failed to connect to Gemini prompt service.');
-    } finally {
-      setAiBusy(false);
-    }
-  };
-
-  const handleGenerateAiPhoto = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!adminToken) {
-      setAiError('Authenticate with your Admin Passcode to generate images via Gemini.');
-      return;
-    }
-    if (!aiPrompt.trim()) {
-      setAiError('Please describe the photograph you want to generate.');
-      return;
-    }
-    setAiError('');
-    setAiBusy(true);
-    try {
-      const res = await fetch('/api/admin/generate-image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-        body: JSON.stringify({ prompt: aiPrompt, aspectRatio: aiAspectRatio }),
-      });
-      const data = (await res.json()) as { dataUrl?: string; error?: string };
-      if (!res.ok || !data.dataUrl) {
-        setAiError(data.error || 'Image generation failed. Ensure GEMINI_API_KEY supports paid image generation.');
-        return;
-      }
-      const compressed = await compressDataUrlForFirestore(data.dataUrl, 280000);
-      setAiGeneratedPreview(compressed);
-    } catch (err: unknown) {
-      setAiError(err instanceof Error ? err.message : 'Unable to generate image.');
-    } finally {
-      setAiBusy(false);
-    }
-  };
-
-  const handleSaveGeneratedPhoto = async () => {
-    if (!aiGeneratedPreview) return;
-    await addMediaAsset({
-      id: `media-ai-${Date.now()}`,
-      title: aiMediaTitle.trim() || 'Editorial Photograph',
-      altText: aiMediaAlt.trim() || aiPrompt.slice(0, 140),
-      folder: 'AI Studio',
-      url: aiGeneratedPreview,
-      source: 'ai-generated',
-      createdAt: new Date().toISOString(),
-    });
-    setAiGeneratedPreview(null);
-    setAiMediaTitle('');
-    setAiMediaAlt('');
-    showToast('Photograph saved to Media Library.');
-  };
-
   const readCompressedImageDataUrl = (file: File): Promise<string> =>
     new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
@@ -741,27 +622,6 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       reader.readAsDataURL(file);
     });
 
-  const uploadMediaFile = async (file: File, _expectedKind: 'image' = 'image'): Promise<string> => {
-    if (adminToken) {
-      const res = await fetch('/api/admin/upload-media', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${adminToken}`,
-          'Content-Type': file.type || 'image/jpeg',
-          'x-file-name': encodeURIComponent(file.name),
-        },
-        body: file,
-      });
-      const data = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !data.url) {
-        throw new Error(data.error || 'Upload failed.');
-      }
-      return data.url;
-    }
-
-    return readCompressedImageDataUrl(file);
-  };
-
   const uploadAndPersistImage = async (
     file: File,
     meta: { title: string; altText: string }
@@ -772,31 +632,45 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     const safeTitle = (rawTitle.length >= 2 ? rawTitle : 'Editorial Photo').slice(0, 140);
     const safeAlt = (rawAlt.length >= 2 ? rawAlt : safeTitle).slice(0, 300);
 
-    if (isFirebaseAdmin) {
-      const compressedDataUrl = await readCompressedImageDataUrl(file);
-      await addMediaAsset({
-        id: mediaId,
-        title: safeTitle,
-        altText: safeAlt,
-        folder: 'Firestore Uploads',
-        url: compressedDataUrl,
-        source: 'uploaded',
-        createdAt: new Date().toISOString(),
-      });
-      return `/api/media-image/${mediaId}`;
-    }
-
-    const uploadedUrl = await uploadMediaFile(file, 'image');
+    const compressedDataUrl = await readCompressedImageDataUrl(file);
     await addMediaAsset({
       id: mediaId,
       title: safeTitle,
       altText: safeAlt,
-      folder: 'Uploads',
-      url: uploadedUrl,
+      folder: isFirebaseAdmin ? 'Firestore Uploads' : 'Uploads',
+      url: compressedDataUrl,
       source: 'uploaded',
       createdAt: new Date().toISOString(),
     });
-    return uploadedUrl;
+    return `/api/media-image/${mediaId}`;
+  };
+
+  const handleSaveImageLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanUrl = mediaLinkUrl.trim();
+    if (!cleanUrl) return;
+    const rawTitle = mediaLinkTitle.trim();
+    const rawAlt = mediaLinkAlt.trim();
+    const safeTitle = (rawTitle.length >= 2 ? rawTitle : 'Editorial Image').slice(0, 140);
+    const safeAlt = (rawAlt.length >= 2 ? rawAlt : safeTitle).slice(0, 300);
+
+    try {
+      await addMediaAsset({
+        id: `media-link-${Date.now()}`,
+        title: safeTitle,
+        altText: safeAlt,
+        folder: 'External Links',
+        url: cleanUrl,
+        source: 'editorial',
+        createdAt: new Date().toISOString(),
+      });
+      setMediaLinkUrl('');
+      setMediaLinkTitle('');
+      setMediaLinkAlt('');
+      showToast('Image link added to Media Library.');
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Could not save image link.');
+    }
   };
 
   const handleArticleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1087,7 +961,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     { id: 'daily-word', label: 'Daily Word', icon: <Sun className="w-4 h-4" />, badge: dailyVerses.length },
     { id: 'videos', label: 'Videos', icon: <VideoIcon className="w-4 h-4" />, badge: videos.length },
     { id: 'prayers-cats', label: 'Prayers & Categories', icon: <BookOpen className="w-4 h-4" /> },
-    { id: 'media', label: 'Media & AI Photos', icon: <ImageIcon className="w-4 h-4" />, badge: media.length },
+    { id: 'media', label: 'Media Library', icon: <ImageIcon className="w-4 h-4" />, badge: media.length },
     {
       id: 'moderation',
       label: 'Moderation & Inbox',
@@ -1407,30 +1281,13 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                       </div>
 
                       <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <label className="text-[11px] uppercase tracking-wider text-[#45637A]">Summary Excerpt</label>
-                          <button
-                            type="button"
-                            onClick={handleSeoAssist}
-                            disabled={seoLoading}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-[#163B59] hover:underline"
-                          >
-                            <Sparkles className="w-3.5 h-3.5" />
-                            <span>{seoLoading ? 'Generating SEO...' : 'AI SEO Helper'}</span>
-                          </button>
-                        </div>
+                        <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">Summary Excerpt</label>
                         <textarea
                           rows={2}
                           value={editingArticle.excerpt}
                           onChange={(e) => setEditingArticle({ ...editingArticle, excerpt: e.target.value })}
                           className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
                         />
-                        {seoSuggestion && (
-                          <div className="mt-2 p-3 rounded-md bg-[#E9E0CE] text-xs space-y-1">
-                            <p className="font-semibold">Suggested Title: {seoSuggestion.seoTitle}</p>
-                            <p>Suggested Description: {seoSuggestion.seoDescription}</p>
-                          </div>
-                        )}
                       </div>
 
                       <div>
@@ -1455,27 +1312,17 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                           <label className="text-[11px] uppercase tracking-wider text-[#45637A]">
                             Featured Photo (Upload File or Paste Link)
                           </label>
-                          <div className="flex items-center gap-3">
-                            <label className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#B69A62] bg-[#E9E0CE]/70 text-xs font-semibold text-[#163B59] cursor-pointer hover:bg-[#E9E0CE] transition-colors">
-                              <Upload className="w-3.5 h-3.5" />
-                              <span>{uploadingTarget === 'article-img' ? 'Uploading...' : 'Upload Image'}</span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                disabled={uploadingTarget !== null}
-                                onChange={handleArticleImageUpload}
-                                className="hidden"
-                              />
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => void handleCraftPromptFromArticle(editingArticle)}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-[#163B59] hover:underline"
-                            >
-                              <Sparkles className="w-3.5 h-3.5" />
-                              <span>Generate AI Photo</span>
-                            </button>
-                          </div>
+                          <label className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#B69A62] bg-[#E9E0CE]/70 text-xs font-semibold text-[#163B59] cursor-pointer hover:bg-[#E9E0CE] transition-colors">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>{uploadingTarget === 'article-img' ? 'Uploading...' : 'Upload Image'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              disabled={uploadingTarget !== null}
+                              onChange={handleArticleImageUpload}
+                              className="hidden"
+                            />
+                          </label>
                         </div>
                         <div className="flex items-center gap-3">
                           {editingArticle.imageUrl && (
@@ -2378,17 +2225,17 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
             </div>
           )}
 
-          {/* AI PHOTO STUDIO & MEDIA */}
+          {/* MEDIA UPLOADS & LIBRARY */}
           {activeTab === 'media' && (
             <div className="space-y-6">
               <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <p className="text-[10px] uppercase tracking-[0.2em] text-[#7A6238]">Gemini AI &amp; Uploads</p>
-                    <h2 className="font-serif font-normal text-2xl">Media Studio &amp; File Uploader</h2>
+                    <p className="text-[10px] uppercase tracking-[0.2em] text-[#7A6238]">Uploads &amp; Links</p>
+                    <h2 className="font-serif font-normal text-2xl">Media Uploader</h2>
                   </div>
                   <div className="flex flex-wrap gap-2.5">
-                    <label className="inline-flex items-center gap-2 px-5 py-2 rounded-full border border-[#D8C19B] bg-[#FBF9F4] text-xs font-medium cursor-pointer hover:border-[#163B59]">
+                    <label className="inline-flex items-center gap-2 px-5 py-2 rounded-full border border-[#B69A62] bg-[#E9E0CE]/70 text-xs font-semibold text-[#163B59] cursor-pointer hover:bg-[#E9E0CE] transition-colors">
                       <Upload className="w-3.5 h-3.5" />
                       <span>{uploadingTarget === 'media-img' ? 'Uploading Photo...' : 'Upload Photo'}</span>
                       <input
@@ -2402,78 +2249,40 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                   </div>
                 </div>
 
-                <form onSubmit={handleGenerateAiPhoto} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                    <div className="sm:col-span-3">
-                      <input
-                        type="text"
-                        value={aiPrompt}
-                        onChange={(e) => setAiPrompt(e.target.value)}
-                        placeholder="Describe a photorealistic scene (e.g. open Bible in soft morning sunlight)..."
-                        className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
-                      />
-                    </div>
-                    <select
-                      value={aiAspectRatio}
-                      onChange={(e) => setAiAspectRatio(e.target.value as '4:3' | '16:9' | '3:2' | '1:1' | '3:4')}
-                      className="px-3.5 py-2.5 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
-                    >
-                      <option value="4:3">4:3 Editorial</option>
-                      <option value="16:9">16:9 Hero</option>
-                      <option value="3:2">3:2 Classic</option>
-                      <option value="1:1">1:1 Square</option>
-                      <option value="3:4">3:4 Portrait</option>
-                    </select>
+                <form onSubmit={handleSaveImageLink} className="space-y-3 pt-2 border-t border-[#EDE4D3]">
+                  <p className="text-[11px] uppercase tracking-wider text-[#45637A]">Add Image by Link</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      value={mediaLinkTitle}
+                      onChange={(e) => setMediaLinkTitle(e.target.value)}
+                      placeholder="Photo Title"
+                      className="px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                    />
+                    <input
+                      type="url"
+                      required
+                      value={mediaLinkUrl}
+                      onChange={(e) => setMediaLinkUrl(e.target.value)}
+                      placeholder="https://example.com/photo.jpg"
+                      className="px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                    />
+                    <input
+                      type="text"
+                      value={mediaLinkAlt}
+                      onChange={(e) => setMediaLinkAlt(e.target.value)}
+                      placeholder="Alt Description (optional)"
+                      className="px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                    />
                   </div>
                   <button
                     type="submit"
-                    disabled={aiBusy}
-                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium disabled:opacity-60"
+                    className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium hover:bg-[#1E4D73]"
                   >
-                    {aiBusy ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                    <span>{aiBusy ? 'Generating...' : 'Generate Photo'}</span>
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Save Image Link</span>
                   </button>
                 </form>
-
-                {aiError && <p className="text-xs text-red-700">{aiError}</p>}
-
-                {aiGeneratedPreview && (
-                  <div className="p-4 rounded-xl bg-[#FBF9F4] border border-[#DFD2BA] grid grid-cols-1 md:grid-cols-2 gap-5 items-center">
-                    <img src={aiGeneratedPreview} alt={aiMediaAlt || 'Generated preview'} className="w-full h-52 object-cover rounded-lg" />
-                    <div className="space-y-3">
-                      <input
-                        type="text"
-                        value={aiMediaTitle}
-                        onChange={(e) => setAiMediaTitle(e.target.value)}
-                        placeholder="Photo Title"
-                        className="w-full px-3 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
-                      />
-                      <input
-                        type="text"
-                        value={aiMediaAlt}
-                        onChange={(e) => setAiMediaAlt(e.target.value)}
-                        placeholder="Alt Description"
-                        className="w-full px-3 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
-                      />
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={handleSaveGeneratedPhoto}
-                          className="px-4 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.14em]"
-                        >
-                          Save to Library
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setAiGeneratedPreview(null)}
-                          className="px-4 py-2 rounded-full border border-[#D8C19B] text-xs"
-                        >
-                          Discard
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
 
               <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-5">
