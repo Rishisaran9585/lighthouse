@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { doc, getDocFromServer, initializeFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const resolvedFirebaseConfig = {
@@ -16,7 +16,11 @@ const resolvedFirebaseConfig = {
 };
 
 const app = initializeApp(resolvedFirebaseConfig);
-export const db = getFirestore(app, resolvedFirebaseConfig.firestoreDatabaseId);
+export const db = initializeFirestore(
+  app,
+  { experimentalAutoDetectLongPolling: true },
+  resolvedFirebaseConfig.firestoreDatabaseId
+);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 export const ADMIN_OWNER_EMAIL =

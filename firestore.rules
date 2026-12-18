@@ -59,7 +59,7 @@ service cloud.firestore {
         && isValidString(data.title, 2, 180)
         && isValidString(data.slug, 2, 180)
         && isValidString(data.excerpt, 5, 600)
-        && isValidString(data.content, 10, 40000)
+        && isValidString(data.content, 10, 200000)
         && data.category in ['Inspirational', 'Wisdom', 'Healing', 'Society', 'Faith', 'Poetic Psalms', 'Questions']
         && isValidString(data.author, 2, 100)
         && isValidString(data.publishedDate, 4, 40)

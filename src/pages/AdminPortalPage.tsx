@@ -39,7 +39,12 @@ import {
 } from '../data/lighthouseData';
 import { usePlatform } from '../context/PlatformContext';
 import { BrandWordmark } from '../components/BrandWordmark';
+import { RichArticleContent, RichArticleEditor } from '../components/RichArticleEditor';
 import { VideoPlayerModal } from '../components/VideoPlayerModal';
+import {
+  extractPlainTextFromContent,
+  extractSubheadingsFromContent,
+} from '../lib/articleContent';
 import {
   extractVimeoId,
   extractYouTubeInfo,
@@ -87,21 +92,33 @@ async function compressDataUrlForFirestore(dataUrl: string, maxChars = 280000): 
         width = Math.round(width * scale);
         height = Math.round(height * scale);
       }
+
       const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
       const ctx = canvas.getContext('2d');
       if (!ctx) {
         reject(new Error('Canvas context unavailable'));
         return;
       }
-      ctx.drawImage(img, 0, 0, width, height);
 
-      let quality = 0.84;
-      let output = canvas.toDataURL('image/jpeg', quality);
-      while (output.length > maxChars && quality > 0.35) {
-        quality -= 0.1;
+      let output = '';
+      for (let pass = 0; pass < 4; pass++) {
+        canvas.width = Math.max(120, width);
+        canvas.height = Math.max(120, height);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        let quality = 0.84;
         output = canvas.toDataURL('image/jpeg', quality);
+        while (output.length > maxChars && quality > 0.35) {
+          quality -= 0.1;
+          output = canvas.toDataURL('image/jpeg', quality);
+        }
+        if (output.length <= maxChars) {
+          break;
+        }
+        width = Math.round(width * 0.72);
+        height = Math.round(height * 0.72);
       }
       resolve(output);
     };
@@ -497,7 +514,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       title: '',
       slug: '',
       excerpt: '',
-      content: '## Opening Reflection\nBegin writing your article or blog post here...',
+      content: '<h2>Opening Reflection</h2><p>Begin writing your article or paste formatted text here...</p>',
       category: 'Inspirational',
       author: 'Pramod Creohub',
       publishedDate: new Date().toISOString().slice(0, 10),
@@ -516,23 +533,74 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
 
   const handleSaveArticle = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingArticle || !editingArticle.title.trim()) {
-      showToast('Please enter an article title.');
+    if (!editingArticle) return;
+
+    const cleanTitle = editingArticle.title.trim();
+    if (cleanTitle.length < 2) {
+      showToast('Please enter an article title (at least 2 characters).');
       return;
     }
-    const cleanSlug = editingArticle.slug.trim() || slugify(editingArticle.title);
-    const extractedSubheadings = editingArticle.content
-      .split('\n')
-      .filter((l) => l.startsWith('## '))
-      .map((l) => l.replace(/^##\s+/, '').trim());
 
-    await saveArticle({
-      ...editingArticle,
-      slug: cleanSlug,
-      subheadings: extractedSubheadings,
-    });
-    setEditingArticle(null);
-    showToast('Article published and saved.');
+    const plainBody = extractPlainTextFromContent(editingArticle.content);
+    if (plainBody.length < 5 || editingArticle.content.trim().length < 10) {
+      showToast('Please enter article content (at least 10 characters).');
+      return;
+    }
+
+    const rawSlug = slugify(editingArticle.slug.trim() || cleanTitle);
+    const cleanSlug = (rawSlug.length >= 2 ? rawSlug : `article-${Date.now().toString().slice(-6)}`).slice(0, 180);
+
+    const rawExcerpt = editingArticle.excerpt.trim();
+    const derivedExcerpt =
+      rawExcerpt.length >= 5
+        ? rawExcerpt
+        : plainBody.length >= 5
+          ? plainBody.slice(0, 220)
+          : 'Editorial reflection from Lighthouse Keyes.';
+    const cleanExcerpt = derivedExcerpt.slice(0, 600);
+
+    const rawAuthor = editingArticle.author.trim();
+    const cleanAuthor = (rawAuthor.length >= 2 ? rawAuthor : 'Lighthouse Keyes').slice(0, 100);
+
+    const rawReadTime = editingArticle.readTime.trim();
+    const cleanReadTime = (rawReadTime.length >= 2 ? rawReadTime : '3 min read').slice(0, 40);
+
+    const cleanDate =
+      editingArticle.publishedDate.trim().length >= 4
+        ? editingArticle.publishedDate.trim().slice(0, 40)
+        : new Date().toISOString().slice(0, 10);
+
+    let cleanImageUrl = editingArticle.imageUrl.trim();
+    if (cleanImageUrl.startsWith('data:') || cleanImageUrl.length > 1500) {
+      const matchedMedia = media.find((m) => m.url === cleanImageUrl);
+      if (matchedMedia) {
+        cleanImageUrl = `/api/media-image/${matchedMedia.id}`;
+      } else {
+        cleanImageUrl = PHOTOS.inspirational;
+      }
+    }
+
+    const extractedSubheadings = extractSubheadingsFromContent(editingArticle.content);
+
+    try {
+      await saveArticle({
+        ...editingArticle,
+        title: cleanTitle.slice(0, 180),
+        slug: cleanSlug,
+        excerpt: cleanExcerpt,
+        content: editingArticle.content.slice(0, 200000),
+        author: cleanAuthor,
+        readTime: cleanReadTime,
+        publishedDate: cleanDate,
+        imageUrl: cleanImageUrl,
+        scriptureRefs: editingArticle.scriptureRefs.slice(0, 20),
+        subheadings: extractedSubheadings,
+      });
+      setEditingArticle(null);
+      showToast('Article published and saved.');
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Unable to save article. Check permissions.');
+    }
   };
 
   const handleSaveStudy = async (e: React.FormEvent) => {
@@ -699,12 +767,17 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     meta: { title: string; altText: string }
   ): Promise<string> => {
     const mediaId = `media-up-${Date.now()}`;
+    const rawTitle = meta.title.trim();
+    const rawAlt = meta.altText.trim();
+    const safeTitle = (rawTitle.length >= 2 ? rawTitle : 'Editorial Photo').slice(0, 140);
+    const safeAlt = (rawAlt.length >= 2 ? rawAlt : safeTitle).slice(0, 300);
+
     if (isFirebaseAdmin) {
       const compressedDataUrl = await readCompressedImageDataUrl(file);
       await addMediaAsset({
         id: mediaId,
-        title: meta.title,
-        altText: meta.altText,
+        title: safeTitle,
+        altText: safeAlt,
         folder: 'Firestore Uploads',
         url: compressedDataUrl,
         source: 'uploaded',
@@ -716,8 +789,8 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     const uploadedUrl = await uploadMediaFile(file, 'image');
     await addMediaAsset({
       id: mediaId,
-      title: meta.title,
-      altText: meta.altText,
+      title: safeTitle,
+      altText: safeAlt,
       folder: 'Uploads',
       url: uploadedUrl,
       source: 'uploaded',
@@ -1238,9 +1311,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                           className="w-full h-64 object-cover rounded-xl"
                         />
                       )}
-                      <div className="space-y-4 text-sm leading-relaxed whitespace-pre-line">
-                        {editingArticle.content}
-                      </div>
+                      <RichArticleContent content={editingArticle.content} />
                     </div>
                   ) : (
                     <>
@@ -1426,45 +1497,35 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                           {media
                             .filter((m) => !isVideoMediaUrl(m.url))
                             .slice(0, 8)
-                            .map((m) => (
-                              <button
-                                key={m.id}
-                                type="button"
-                                onClick={() => setEditingArticle({ ...editingArticle, imageUrl: m.url })}
-                                className={`shrink-0 w-20 h-14 rounded-md overflow-hidden border-2 ${
-                                  editingArticle.imageUrl === m.url ? 'border-[#163B59]' : 'border-transparent'
-                                }`}
-                              >
-                                <img src={m.url} alt={m.title} className="w-full h-full object-cover" />
-                              </button>
-                            ))}
+                            .map((m) => {
+                              const targetUrl = m.url.startsWith('data:') ? `/api/media-image/${m.id}` : m.url;
+                              return (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  onClick={() => setEditingArticle({ ...editingArticle, imageUrl: targetUrl })}
+                                  className={`shrink-0 w-20 h-14 rounded-md overflow-hidden border-2 ${
+                                    editingArticle.imageUrl === targetUrl || editingArticle.imageUrl === m.url
+                                      ? 'border-[#163B59]'
+                                      : 'border-transparent'
+                                  }`}
+                                >
+                                  <img src={m.url} alt={m.title} className="w-full h-full object-cover" />
+                                </button>
+                              );
+                            })}
                         </div>
                       </div>
 
                       <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[11px] uppercase tracking-wider text-[#45637A]">
-                            Article Body (Use ## for section headings)
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setEditingArticle({
-                                ...editingArticle,
-                                content: editingArticle.content + '\n\n## Section Heading\n',
-                              })
-                            }
-                            className="px-3 py-1 rounded-full border border-[#D8C19B] text-[11px]"
-                          >
-                            + Add Heading
-                          </button>
-                        </div>
-                        <textarea
-                          rows={12}
-                          required
+                        <label className="block text-[11px] uppercase tracking-wider text-[#45637A]">
+                          Article Body (Word-Style Editor)
+                        </label>
+                        <RichArticleEditor
                           value={editingArticle.content}
-                          onChange={(e) => setEditingArticle({ ...editingArticle, content: e.target.value })}
-                          className="w-full px-3.5 py-3 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md leading-relaxed"
+                          onChange={(nextHtml) =>
+                            setEditingArticle((prev) => (prev ? { ...prev, content: nextHtml } : prev))
+                          }
                         />
                       </div>
 

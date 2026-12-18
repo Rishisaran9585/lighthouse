@@ -19,6 +19,7 @@ import {
 import { usePlatform } from '../context/PlatformContext';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { VideoPlayerModal } from '../components/VideoPlayerModal';
+import { RichArticleContent } from '../components/RichArticleEditor';
 import { getInstantThumbnailFromVideoUrl } from '../lib/videoUtils';
 
 interface ArticlesLibraryPageProps {
@@ -181,8 +182,6 @@ export function ArticlesLibraryPage({
       }
     };
 
-    const blocks = currentArticle.content.split('\n\n');
-
     return (
       <article className="w-full bg-[#FBF9F4] text-[#163B59] lk-aura-surface pb-24">
         {/* Limestone Editorial Article Masthead */}
@@ -265,31 +264,8 @@ export function ArticlesLibraryPage({
         </div>
 
         {/* Clean 65-75ch Long-Form Reading Column */}
-        <div className="max-w-2xl mx-auto px-6 space-y-6 text-[17.5px] leading-[1.85] text-[#1C384E]">
-          {blocks.map((block, idx) => {
-            if (block.startsWith('## ')) {
-              return (
-                <h2
-                  key={idx}
-                  className="font-serif font-medium text-3xl text-[#163B59] pt-6 pb-1 border-b border-[#EDE4D3]"
-                >
-                  {block.replace(/^##\s+/, '')}
-                </h2>
-              );
-            }
-            return (
-              <p
-                key={idx}
-                className={
-                  idx === 1
-                    ? 'first-letter:text-5xl first-letter:font-serif first-letter:font-semibold first-letter:float-left first-letter:mr-3 first-letter:leading-none first-letter:text-[#163B59]'
-                    : ''
-                }
-              >
-                {block}
-              </p>
-            );
-          })}
+        <div className="max-w-2xl mx-auto px-6">
+          <RichArticleContent content={currentArticle.content} />
         </div>
 
         {/* Scripture Study Summary Callout */}
