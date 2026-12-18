@@ -111,7 +111,26 @@ const PlatformContext = createContext<PlatformContextValue | null>(null);
 export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminToken, setAdminTokenState] = useState<string | null>(() => {
+    try {
+      return sessionStorage.getItem('lh_admin_token');
+    } catch {
+      return null;
+    }
+  });
+
+  const setAdminToken = useCallback((token: string | null) => {
+    setAdminTokenState(token);
+    try {
+      if (token) {
+        sessionStorage.setItem('lh_admin_token', token);
+      } else {
+        sessionStorage.removeItem('lh_admin_token');
+      }
+    } catch {
+      // Ignore storage limits
+    }
+  }, []);
 
   const [articles, setArticles] = useState<ArticleRecord[]>(ORIGINAL_ARTICLES);
   const [categories, setCategories] = useState<CategoryRecord[]>(INITIAL_CATEGORIES);

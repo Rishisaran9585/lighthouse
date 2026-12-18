@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { AppRoute, PHOTOS } from '../data/lighthouseData';
 import { usePlatform } from '../context/PlatformContext';
+import { BrandWordmark } from '../components/BrandWordmark';
 
 interface HomePageProps {
   onNavigate: (route: AppRoute, param?: string) => void;
@@ -28,6 +29,8 @@ export function HomePage({ onNavigate }: HomePageProps) {
   const totalSlides = Math.max(1, Math.ceil(publishedArticles.length / 3));
   const safePage = carouselPage % totalSlides;
   const visibleEssayTrio = publishedArticles.slice(safePage * 3, safePage * 3 + 3);
+
+  const romanCategories = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
   const handleFinderSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,26 +64,32 @@ export function HomePage({ onNavigate }: HomePageProps) {
     }
   };
 
-  const philosophyPillars = [
+  const philosophyPillars: { index: string; title: string; meaning: string; route: AppRoute; param?: string }[] = [
     {
-      index: '01',
+      index: 'I',
       title: 'The Lighthouse',
       meaning: 'Light in darkness — the Word of God pointing seekers steadily toward truth and salvation.',
+      route: 'articles',
     },
     {
-      index: '02',
+      index: 'II',
       title: 'The Desert',
       meaning: 'The human journey — arid seasons of uncertainty, honest struggle, and spiritual searching.',
+      route: 'category',
+      param: 'healing',
     },
     {
-      index: '03',
+      index: 'III',
       title: 'Sea & Open Sky',
       meaning: 'Openness & hope — vast possibilities, spiritual renewal, and horizons widened by grace.',
+      route: 'daily-verse',
     },
     {
-      index: '04',
+      index: 'IV',
       title: 'Greek Pillars',
       meaning: 'Scholarship & dialogue — thoughtful study, biblical reasoning, and respectful debate.',
+      route: 'category',
+      param: 'questions',
     },
   ];
 
@@ -93,11 +102,11 @@ export function HomePage({ onNavigate }: HomePageProps) {
   ];
 
   return (
-    <div className="bg-[#FBF9F4] text-[#163B59]">
-      {/* 1. MASTER HERO — Lighthouse in Desert Earth, Sea, Open Sky & Greek Pillars */}
-      <section className="relative bg-[#163B59] text-white overflow-hidden">
-        <div className="relative max-w-[1440px] mx-auto min-h-[580px] lg:min-h-[640px] flex items-center">
-          {/* Background Master Photograph */}
+    <div className="w-full bg-[#FBF9F4] text-[#163B59] lk-aura-surface">
+      {/* 1. FULL-BLEED MASTER HERO — Lighthouse in Desert Earth, Sea, Open Sky & Greek Pillars */}
+      <section className="relative w-full bg-[#163B59] text-white overflow-hidden">
+        <div className="relative w-full min-h-[610px] lg:min-h-[680px] flex items-center">
+          {/* Full-bleed Master Landscape Photograph */}
           <img
             src={PHOTOS.heroLighthouse}
             alt="Classical limestone lighthouse in dry desert earth beside weathered Greek pillars overlooking the deep blue sea and open sky"
@@ -105,21 +114,32 @@ export function HomePage({ onNavigate }: HomePageProps) {
             className="absolute inset-0 w-full h-full object-cover object-center"
           />
 
-          {/* Measured Left-to-Right Editorial Scrim preserving crisp daylight landscape on right */}
+          {/* Measured Left-to-Right Editorial Scrim + Warm Sunset Vignette */}
           <div
-            className="absolute inset-0 bg-gradient-to-r from-[#163B59]/92 via-[#163B59]/72 to-[#163B59]/20"
+            className="absolute inset-0 bg-gradient-to-r from-[#0E283E]/95 via-[#163B59]/75 to-[#163B59]/20"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute inset-4 sm:inset-6 border border-[#D8C19B]/25 rounded-2xl"
             aria-hidden="true"
           />
 
-          {/* Subtle top & bottom classical hairline rules */}
-          <div className="relative z-10 w-full px-6 sm:px-12 lg:px-16 py-20 lg:py-24">
-            <div className="max-w-2xl space-y-6">
-              <p className="text-[11px] uppercase tracking-[0.24em] text-[#D8C19B] font-semibold">
-                Lighthouse Keyes · Christian Editorial Archive
-              </p>
+          <div className="relative z-10 w-full px-6 sm:px-10 lg:px-14 xl:px-20 py-20 lg:py-24">
+            <div className="max-w-3xl space-y-6">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-[#E9E0CE]">
+                <span className="inline-block w-8 h-px bg-[#D8C19B]" aria-hidden="true" />
+                <span className="text-2xl sm:text-[28px] leading-none text-white">
+                  <BrandWordmark />
+                </span>
+                <span className="text-[#B69A62]" aria-hidden="true">◆</span>
+                <span className="font-engraved uppercase tracking-[0.22em] text-[11px] text-[#D8C19B]">
+                  Christian Editorial Archive
+                </span>
+              </div>
 
-              <h1 className="font-serif font-medium text-[clamp(2.65rem,4.8vw,4.35rem)] leading-[1.06] tracking-[-0.01em] text-white text-balance">
-                Where the Word Sparks Dialogue
+              <h1 className="font-serif font-medium text-[clamp(2.9rem,5.2vw,4.75rem)] leading-[1.03] tracking-[-0.015em] text-white text-balance drop-shadow-[0_2px_18px_rgba(12,35,54,0.35)]">
+                Where the Word Sparks{' '}
+                <span className="italic text-[#D8C19B]">Dialogue</span>
               </h1>
 
               <p className="text-base sm:text-lg text-[#F4EFE5] leading-relaxed font-normal max-w-xl">
@@ -131,16 +151,17 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('articles')}
-                  className="px-7 py-3.5 rounded-md bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#E9E0CE] transition-colors whitespace-nowrap shadow-sm"
+                  className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#E9E0CE] ring-1 ring-inset ring-white/40 border border-[#B69A62]/70 transition-all duration-200 whitespace-nowrap shadow-[0_10px_26px_rgba(12,35,54,0.3)]"
                 >
-                  Explore Articles
+                  <span>Explore Articles</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('about')}
-                  className="px-7 py-3.5 rounded-md border border-[#E9E0CE]/60 bg-[#163B59]/45 text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-white/15 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full border border-[#E9E0CE]/65 bg-[#163B59]/55 backdrop-blur-sm text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-white/15 hover:border-[#D8C19B] transition-colors duration-200 whitespace-nowrap"
                 >
-                  Discover Our Mission
+                  <span>Discover Our Mission</span>
                 </button>
               </div>
             </div>
@@ -148,10 +169,10 @@ export function HomePage({ onNavigate }: HomePageProps) {
         </div>
       </section>
 
-      {/* Overlapping Scholarly Navigation & Daily Word Dock */}
-      <div className="relative z-20 max-w-5xl mx-auto px-6 -mt-10 mb-8">
-        <div className="bg-white rounded-lg shadow-[0_14px_38px_rgba(22,59,89,0.10)] border border-[#DFD2BA]">
-          <div className="flex border-b border-[#EDE4D3] px-6 pt-3 gap-6 text-xs font-medium tracking-wide">
+      {/* Full-View Overlapping Vintage Brass-Framed Discovery Dock */}
+      <div className="relative z-20 w-full px-6 sm:px-10 lg:px-14 xl:px-20 -mt-10 mb-12">
+        <div className="w-full lk-folio-panel backdrop-blur-md rounded-2xl shadow-[0_22px_54px_rgba(22,59,89,0.13)]">
+          <div className="flex border-b border-[#EDE4D3] px-6 sm:px-8 pt-3.5 gap-8 text-xs font-semibold tracking-wide">
             <button
               type="button"
               onClick={() => setFinderMode('articles')}
@@ -178,12 +199,12 @@ export function HomePage({ onNavigate }: HomePageProps) {
 
           <form
             onSubmit={handleFinderSubmit}
-            className="p-5 sm:px-6 grid grid-cols-1 sm:grid-cols-12 gap-4 items-center"
+            className="p-5 sm:px-8 grid grid-cols-1 sm:grid-cols-12 gap-5 items-center"
           >
             {finderMode === 'articles' ? (
               <>
                 <div className="sm:col-span-5 space-y-1">
-                  <label className="block text-[10px] uppercase tracking-[0.18em] text-[#7A6238] font-semibold">
+                  <label className="block font-engraved text-[10px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold">
                     Category Exploration
                   </label>
                   <select
@@ -200,16 +221,20 @@ export function HomePage({ onNavigate }: HomePageProps) {
                     ))}
                   </select>
                 </div>
-                <div className="sm:col-span-4 sm:border-l sm:border-[#EDE4D3] sm:pl-5 space-y-1">
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-[#7A6238] font-semibold">
+                <div className="sm:col-span-4 sm:border-l sm:border-[#DFD2BA] sm:pl-6 space-y-1">
+                  <p className="font-engraved text-[10px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold">
                     Study Pathways
                   </p>
-                  <div className="flex items-center gap-3 text-xs text-[#2E4D66]">
-                    <button type="button" onClick={() => onNavigate('bible-study')} className="hover:text-[#163B59] hover:underline">
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-[#2E4D66] font-medium">
+                    <button type="button" onClick={() => onNavigate('bible-study')} className="hover:text-[#163B59] hover:underline underline-offset-4">
                       Bible Study
                     </button>
-                    <span aria-hidden="true">·</span>
-                    <button type="button" onClick={() => onNavigate('category', 'questions')} className="hover:text-[#163B59] hover:underline">
+                    <span className="text-[#B69A62]" aria-hidden="true">◆</span>
+                    <button type="button" onClick={() => onNavigate('prayers')} className="hover:text-[#163B59] hover:underline underline-offset-4">
+                      Prayers
+                    </button>
+                    <span className="text-[#B69A62]" aria-hidden="true">◆</span>
+                    <button type="button" onClick={() => onNavigate('category', 'questions')} className="hover:text-[#163B59] hover:underline underline-offset-4">
                       Questions
                     </button>
                   </div>
@@ -217,7 +242,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 <div className="sm:col-span-3 flex sm:justify-end">
                   <button
                     type="submit"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-md bg-[#163B59] text-white text-[11px] font-semibold uppercase tracking-[0.16em] hover:bg-[#1E4D73] transition-colors whitespace-nowrap"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 rounded-full bg-[#163B59] text-white text-xs font-semibold tracking-wide hover:bg-[#1E4D73] ring-1 ring-inset ring-white/15 transition-colors whitespace-nowrap shadow-sm"
                   >
                     <Search className="w-3.5 h-3.5" />
                     <span>Open Archive</span>
@@ -227,7 +252,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
             ) : (
               <>
                 <div className="sm:col-span-9 space-y-1">
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-[#7A6238] font-semibold">
+                  <p className="font-engraved text-[10px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold">
                     Daily Word · {todayVerse?.reference || 'Psalm 23:1'}
                   </p>
                   <p className="font-serif italic text-xl text-[#163B59] truncate">
@@ -237,9 +262,10 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 <div className="sm:col-span-3 flex sm:justify-end">
                   <button
                     type="submit"
-                    className="w-full sm:w-auto px-6 py-3 rounded-md bg-[#163B59] text-white text-[11px] font-semibold uppercase tracking-[0.16em] hover:bg-[#1E4D73] transition-colors whitespace-nowrap"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 rounded-full bg-[#163B59] text-white text-xs font-semibold hover:bg-[#1E4D73] transition-colors whitespace-nowrap"
                   >
-                    Read Devotional
+                    <span>Read Devotional</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </>
@@ -248,112 +274,141 @@ export function HomePage({ onNavigate }: HomePageProps) {
         </div>
       </div>
 
-      {/* 2. CENTRAL PHILOSOPHY — Desert, Lighthouse, Sea & Sky, Greek Pillars (Limestone Surface) */}
-      <section className="bg-[#E9E0CE]/65 border-y border-[#D8C19B]/70 py-20">
-        <div className="max-w-6xl mx-auto px-6 sm:px-10 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+      {/* 2. CENTRAL PHILOSOPHY — Desert, Lighthouse, Sea & Sky, Greek Pillars */}
+      <section className="w-full bg-[#E9E0CE]/65 lk-vintage-grain border-y border-[#B69A62]/45 py-20">
+        <div className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-6 space-y-6">
-            <div className="space-y-2">
-              <p className="text-[11px] uppercase tracking-[0.22em] text-[#7A6238] font-semibold">
-                The Visual &amp; Spiritual Vision
+            <div className="space-y-2.5">
+              <p className="font-engraved text-[11px] uppercase tracking-[0.22em] text-[#7A6238] font-semibold flex items-center gap-2.5">
+                <span className="inline-block w-7 h-px bg-[#B69A62]" aria-hidden="true" />
+                <span>The Visual &amp; Spiritual Vision</span>
               </p>
-              <h2 className="font-serif font-medium text-3xl sm:text-5xl leading-[1.12] text-[#163B59] text-balance">
-                A Beacon Between Desert Search and Open Sea
+              <h2 className="font-serif font-semibold text-4xl sm:text-5xl leading-[1.08] text-[#163B59] text-balance">
+                A Beacon Between Desert Search and{' '}
+                <span className="italic text-[#4B84A6]">Open Sea</span>
               </h2>
             </div>
 
             <p className="text-sm sm:text-base text-[#2E4D66] leading-relaxed">
-              Every reflection published on Lighthouse Keyes stands where quiet reflection meets honest intellectual
-              inquiry. Four enduring symbols shape our conversation around Scripture:
+              Every reflection published on{' '}
+              <BrandWordmark className="text-xl text-[#163B59] px-0.5" />{' '}
+              stands where quiet contemplation meets honest intellectual inquiry. Four enduring symbols
+              anchor our dialogue around Scripture:
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2">
               {philosophyPillars.map((pillar) => (
-                <div
+                <button
                   key={pillar.index}
-                  className="bg-[#FBF9F4] border border-[#D8C19B] rounded-lg p-5 space-y-1.5"
+                  type="button"
+                  onClick={() => onNavigate(pillar.route, pillar.param)}
+                  className="group text-left lk-vintage-card rounded-2xl p-5 space-y-2.5"
                 >
-                  <p className="text-[11px] font-semibold tracking-[0.18em] text-[#B69A62] uppercase">
-                    {pillar.index}. {pillar.title}
-                  </p>
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#EDE4D3]">
+                    <p className="font-engraved text-xs font-semibold tracking-[0.18em] text-[#7A6238]">
+                      {pillar.index}. {pillar.title}
+                    </p>
+                    <span className="w-7 h-7 rounded-full border border-[#DFD2BA] flex items-center justify-center text-[#163B59] group-hover:bg-[#163B59] group-hover:text-white group-hover:border-[#163B59] transition-colors">
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
                   <p className="text-xs text-[#2E4D66] leading-relaxed">{pillar.meaning}</p>
-                </div>
+                </button>
               ))}
             </div>
           </div>
 
-          <div className="lg:col-span-6 space-y-3">
-            <div className="aspect-[16/11] rounded-lg overflow-hidden border border-[#D8C19B] shadow-md bg-[#E9E0CE]">
+          <div className="lg:col-span-6 space-y-3.5">
+            <div className="relative aspect-[16/11] rounded-3xl overflow-hidden border border-[#B69A62]/70 shadow-[0_26px_64px_rgba(22,59,89,0.16)] bg-[#E9E0CE]">
               <img
                 src={PHOTOS.aboutSunrise}
                 alt="Weathered Greek limestone colonnade standing on dry earth overlooking the deep blue sea and clear blue sky"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
+              <div className="pointer-events-none absolute inset-3.5 rounded-2xl border border-[#FBF9F4]/45" aria-hidden="true" />
             </div>
-            <p className="text-xs font-serif italic text-[#4E677B]">
-              Fig. 1 — Classical limestone colonnade meeting the open Mediterranean horizon: a symbol of scholarship, learning, and dialogue in the light of the Word.
+            <p className="text-xs font-serif italic text-[#4E677B] px-1">
+              Fig. I — Classical limestone colonnade meeting the open horizon: a symbol of scholarship,
+              learning, and dialogue in the light of the Word.
             </p>
           </div>
         </div>
       </section>
 
-      {/* 3. ALL 7 PRESERVED CATEGORIES (Warm White Canvas) */}
-      <section className="max-w-6xl mx-auto px-6 sm:px-10 py-24 space-y-12">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#DFD2BA] pb-6">
+      {/* 3. ALL 7 PRESERVED CATEGORIES (Full-View Editorial Showcase) */}
+      <section className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 py-24 space-y-12">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#D8C19B] pb-6">
           <div className="space-y-2">
-            <p className="text-[11px] uppercase tracking-[0.22em] text-[#7A6238] font-semibold">
-              Editorial Sections
+            <p className="font-engraved text-[11px] uppercase tracking-[0.22em] text-[#7A6238] font-semibold flex items-center gap-2.5">
+              <span className="inline-block w-7 h-px bg-[#B69A62]" aria-hidden="true" />
+              <span>Editorial Sections</span>
             </p>
-            <h2 className="font-serif font-medium text-3xl sm:text-5xl text-[#163B59]">
-              Explore by Theme
+            <h2 className="font-serif font-semibold text-4xl sm:text-5xl text-[#163B59]">
+              Explore by <span className="italic text-[#4B84A6]">Theme</span>
             </h2>
           </div>
-          <p className="text-sm text-[#45637A] max-w-md leading-relaxed">
-            Seven enduring themes preserved from our original archive—guiding readers through Scripture, healing, poetry, and honest debate.
+          <p className="text-sm text-[#45637A] max-w-lg leading-relaxed">
+            Seven enduring themes preserved from our archive—guiding readers through Scripture, healing,
+            poetry, and honest debate.
           </p>
         </div>
 
         {/* Lead 3 Photographic Categories */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {categories.slice(0, 3).map((cat) => (
+          {categories.slice(0, 3).map((cat, idx) => (
             <button
               key={cat.id}
               type="button"
               onClick={() => onNavigate('category', cat.slug)}
-              className="group text-left bg-white border border-[#E5DAC5] rounded-lg overflow-hidden hover:border-[#163B59]/50 transition-colors focus:outline-none"
+              className="group text-left lk-vintage-card rounded-2xl overflow-hidden focus:outline-none"
             >
-              <div className="aspect-[4/3] overflow-hidden bg-[#E9E0CE]">
+              <div className="relative aspect-[16/10] overflow-hidden bg-[#E9E0CE]">
                 <img
                   src={cat.imageUrl}
                   alt={cat.name}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                  className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
                 />
+                <div className="pointer-events-none absolute inset-2.5 rounded-xl border border-white/35" aria-hidden="true" />
               </div>
-              <div className="p-6 space-y-2">
-                <h3 className="font-serif text-2xl font-medium text-[#163B59] group-hover:underline underline-offset-4">
-                  {cat.name}
-                </h3>
-                <p className="text-xs text-[#45637A] leading-relaxed">{cat.description}</p>
+              <div className="p-6 space-y-2.5">
+                <p className="font-engraved text-[10px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold">
+                  Section {romanCategories[idx]}
+                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-serif text-2xl font-semibold text-[#163B59] group-hover:text-[#4B84A6] transition-colors">
+                    {cat.name}
+                  </h3>
+                  <span className="w-8 h-8 rounded-full border border-[#DFD2BA] flex items-center justify-center text-[#163B59] group-hover:bg-[#163B59] group-hover:text-white group-hover:border-[#163B59] transition-colors">
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-[#45637A] leading-relaxed">{cat.description}</p>
               </div>
             </button>
           ))}
         </div>
 
         {/* Remaining 4 Original Categories (Society, Faith, Poetic Psalms, Questions) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {categories.slice(3).map((cat) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {categories.slice(3).map((cat, idx) => (
             <button
               key={cat.id}
               type="button"
               onClick={() => onNavigate('category', cat.slug)}
-              className="group text-left bg-[#F6F1E6] border border-[#DFD2BA] rounded-lg p-5 space-y-2 hover:bg-white hover:border-[#163B59]/50 transition-colors"
+              className="group text-left lk-vintage-card rounded-2xl p-6 space-y-3"
             >
-              <p className="text-[10px] uppercase tracking-[0.18em] text-[#7A6238] font-semibold">
-                Category
-              </p>
-              <h3 className="font-serif text-2xl font-medium text-[#163B59] group-hover:underline underline-offset-4">
-                {cat.name} &rsaquo;
+              <div className="flex items-center justify-between pb-2 border-b border-[#EDE4D3]">
+                <p className="font-engraved text-[10px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold">
+                  Section {romanCategories[idx + 3]}
+                </p>
+                <span className="text-[#B69A62] text-xs group-hover:translate-x-0.5 transition-transform">
+                  →
+                </span>
+              </div>
+              <h3 className="font-serif text-2xl font-semibold text-[#163B59] group-hover:text-[#4B84A6] transition-colors">
+                {cat.name}
               </h3>
               <p className="text-xs text-[#45637A] leading-relaxed line-clamp-3">{cat.description}</p>
             </button>
@@ -362,86 +417,100 @@ export function HomePage({ onNavigate }: HomePageProps) {
       </section>
 
       {/* 4. FEATURED & ORIGINAL ESSAYS ARCHIVE CAROUSEL */}
-      <section className="bg-white border-y border-[#DFD2BA] py-24">
-        <div className="max-w-6xl mx-auto px-6 sm:px-10 space-y-12">
-          <div className="text-center space-y-2 max-w-2xl mx-auto">
-            <p className="text-[11px] uppercase tracking-[0.22em] text-[#7A6238] font-semibold">
-              Published Archive
-            </p>
-            <h2 className="font-serif font-medium text-3xl sm:text-5xl leading-tight text-[#163B59] text-balance">
-              Featured Essays &amp; Reflections
-            </h2>
+      <section className="w-full bg-white/95 border-y border-[#D8C19B] py-24">
+        <div className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 space-y-12">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#EDE4D3] pb-6">
+            <div className="space-y-2">
+              <p className="font-engraved text-[11px] uppercase tracking-[0.22em] text-[#7A6238] font-semibold flex items-center gap-2.5">
+                <span className="inline-block w-7 h-px bg-[#B69A62]" aria-hidden="true" />
+                <span>Published Archive</span>
+              </p>
+              <h2 className="font-serif font-semibold text-4xl sm:text-5xl leading-tight text-[#163B59]">
+                Featured Essays &amp; <span className="italic text-[#4B84A6]">Reflections</span>
+              </h2>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('articles')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#D8C19B] bg-[#FBF9F4] text-xs font-semibold text-[#163B59] hover:border-[#163B59] hover:bg-[#E9E0CE]/60 transition-colors self-start sm:self-auto"
+            >
+              <span>View All Articles</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {visibleEssayTrio.map((article) => (
               <div
                 key={article.id}
-                className="flex flex-col justify-between bg-[#FBF9F4] border border-[#E5DAC5] rounded-lg overflow-hidden"
+                className="flex flex-col justify-between lk-vintage-card rounded-2xl overflow-hidden"
               >
                 <div>
                   <button
                     type="button"
                     onClick={() => onNavigate('article', article.slug)}
-                    className="block w-full aspect-[4/3] overflow-hidden bg-[#E9E0CE] group"
+                    className="relative block w-full aspect-[16/10] overflow-hidden bg-[#E9E0CE] group"
                   >
                     <img
                       src={article.imageUrl}
                       alt={article.title}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
                     />
+                    <div className="pointer-events-none absolute inset-2.5 rounded-xl border border-white/35" aria-hidden="true" />
                   </button>
                   <div className="p-6 space-y-2.5">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] uppercase tracking-[0.12em] text-[#7A6238] font-medium">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#7A6238] font-medium">
                       <span>{article.category}</span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">{article.publishedDate}</span>
                       <span aria-hidden="true">·</span>
                       <span>{article.readTime}</span>
                     </div>
-                    <h3 className="font-serif text-2xl font-medium text-[#163B59] leading-snug">
+                    <h3 className="font-serif text-2xl font-semibold text-[#163B59] leading-snug">
                       {article.title}
                     </h3>
-                    <p className="text-xs text-[#45637A] leading-relaxed line-clamp-3">
+                    <p className="text-xs sm:text-sm text-[#45637A] leading-relaxed line-clamp-3">
                       {article.excerpt}
                     </p>
                   </div>
                 </div>
-                <div className="px-6 pb-6 pt-2 flex items-center justify-between border-t border-[#EDE4D3]">
-                  <span className="text-[11px] text-[#5E778B]">By {article.author}</span>
+                <div className="px-6 pb-6 pt-4 flex items-center justify-between border-t border-[#EDE4D3]">
+                  <span className="text-xs text-[#5E778B] font-medium">By {article.author}</span>
                   <button
                     type="button"
                     onClick={() => onNavigate('article', article.slug)}
-                    className="text-xs font-semibold text-[#163B59] hover:text-[#7A6238] underline underline-offset-4"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#163B59] hover:text-[#4B84A6] transition-colors"
                   >
-                    Read Essay &rsaquo;
+                    <span>Read Essay</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
             ))}
           </div>
 
-          {/* Minimal Carousel Pagination Controls */}
+          {/* Refined Carousel Pagination Controls */}
           {totalSlides > 1 && (
             <div className="flex items-center justify-center gap-4 pt-2">
               <button
                 type="button"
                 onClick={() => setCarouselPage((p) => (p - 1 + totalSlides) % totalSlides)}
                 aria-label="Previous articles"
-                className="p-2 rounded-md border border-[#DFD2BA] text-[#163B59] hover:bg-[#E9E0CE]"
+                className="w-10 h-10 rounded-full border border-[#D8C19B] bg-[#FBF9F4] flex items-center justify-center text-[#163B59] hover:bg-[#E9E0CE] transition-colors"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 {Array.from({ length: totalSlides }).map((_, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => setCarouselPage(idx)}
                     aria-label={`Show article set ${idx + 1}`}
-                    className={`w-2.5 h-2.5 rounded-full transition-colors ${
-                      safePage === idx ? 'bg-[#163B59]' : 'border border-[#78A9C5] bg-transparent'
+                    className={`h-2.5 rounded-full transition-all ${
+                      safePage === idx ? 'w-7 bg-[#163B59]' : 'w-2.5 border border-[#78A9C5] bg-transparent'
                     }`}
                   />
                 ))}
@@ -450,7 +519,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 type="button"
                 onClick={() => setCarouselPage((p) => (p + 1) % totalSlides)}
                 aria-label="Next articles"
-                className="p-2 rounded-md border border-[#DFD2BA] text-[#163B59] hover:bg-[#E9E0CE]"
+                className="w-10 h-10 rounded-full border border-[#D8C19B] bg-[#FBF9F4] flex items-center justify-center text-[#163B59] hover:bg-[#E9E0CE] transition-colors"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -459,48 +528,51 @@ export function HomePage({ onNavigate }: HomePageProps) {
         </div>
       </section>
 
-      {/* 5. DEEP OCEAN BLUE SPLIT SHOWCASE (Daily Word & Scholarly Study) */}
+      {/* 5. FULL-BLEED DEEP OCEAN BLUE SPLIT SHOWCASE (Daily Word & Scholarly Study) */}
       {todayVerse && (
-        <section className="bg-[#163B59] text-white">
-          <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 items-stretch">
-            <div className="lg:col-span-5 min-h-[340px] lg:min-h-[480px] bg-[#0F2B42]">
+        <section className="w-full bg-[#163B59] text-white border-b border-[#B69A62]/45">
+          <div className="w-full grid grid-cols-1 lg:grid-cols-12 items-stretch">
+            <div className="lg:col-span-5 min-h-[360px] lg:min-h-[540px] bg-[#0F2B42] relative">
               <img
                 src={PHOTOS.wisdom}
                 alt="Open Bible resting on limestone beside a fluted Greek pillar facing the blue sea"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
+              <div className="pointer-events-none absolute inset-4 rounded-2xl border border-[#D8C19B]/35" aria-hidden="true" />
             </div>
 
-            <div className="lg:col-span-7 flex flex-col justify-center px-8 sm:px-14 lg:px-20 py-16 space-y-5">
-              <p className="text-[11px] uppercase tracking-[0.22em] text-[#D8C19B] font-semibold">
-                Daily Word · {todayVerse.reference}
+            <div className="lg:col-span-7 flex flex-col justify-center px-8 sm:px-14 lg:px-16 xl:px-24 py-16 space-y-6">
+              <p className="font-engraved text-[11px] uppercase tracking-[0.22em] text-[#D8C19B] font-semibold flex items-center gap-2.5">
+                <span className="inline-block w-7 h-px bg-[#B69A62]" aria-hidden="true" />
+                <span>Daily Word · {todayVerse.reference}</span>
               </p>
-              <h2 className="font-serif font-medium text-4xl sm:text-5xl leading-tight text-white">
+              <h2 className="font-serif font-medium text-4xl sm:text-5xl leading-[1.08] text-white">
                 Slow Down,
                 <br />
-                Dwell in Scripture
+                <span className="italic text-[#D8C19B]">Dwell in Scripture</span>
               </h2>
-              <p className="font-serif italic text-2xl text-[#E9E0CE] leading-relaxed max-w-xl">
+              <p className="font-serif italic text-2xl sm:text-3xl text-[#E9E0CE] leading-relaxed max-w-2xl border-y border-[#B69A62]/40 py-6">
                 “{todayVerse.text}”
               </p>
-              <p className="text-sm text-[#DCE7F0] leading-relaxed max-w-lg font-normal">
+              <p className="text-sm sm:text-base text-[#DCE7F0] leading-relaxed max-w-xl font-normal">
                 {todayVerse.reflection}
               </p>
-              <div className="flex flex-wrap gap-3 pt-2">
+              <div className="flex flex-wrap gap-3.5 pt-2">
                 <button
                   type="button"
                   onClick={() => onNavigate('daily-verse')}
-                  className="px-6 py-3 rounded-md border border-[#D8C19B]/60 text-[#E9E0CE] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-white/10 transition-colors"
+                  className="px-6 py-3 rounded-full border border-[#D8C19B]/70 text-[#E9E0CE] text-xs font-semibold uppercase tracking-[0.14em] hover:bg-white/10 transition-colors"
                 >
                   Daily Verse
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('bible-study')}
-                  className="px-6 py-3 rounded-md bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#E9E0CE] transition-colors"
+                  className="inline-flex items-center gap-2 px-7 py-3 rounded-full bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#E9E0CE] ring-1 ring-inset ring-white/40 transition-colors"
                 >
-                  Open Bible Study
+                  <span>Open Bible Study</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -508,14 +580,21 @@ export function HomePage({ onNavigate }: HomePageProps) {
         </section>
       )}
 
-      {/* 6. QUOTE & WEEKLY DISCOURSE INVITATION */}
-      <section className="max-w-3xl mx-auto px-6 sm:px-10 py-24 text-center space-y-6">
-        <div className="border-y border-[#D8C19B] py-10 space-y-4">
-          <blockquote className="font-serif font-medium text-3xl sm:text-4xl leading-snug text-[#163B59] text-balance">
+      {/* 6. HERITAGE COLOPHON QUOTE & WEEKLY DISCOURSE INVITATION */}
+      <section className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 py-24 text-center space-y-8">
+        <div className="max-w-4xl mx-auto border-y border-[#B69A62]/65 py-12 px-4 sm:px-10 space-y-5 relative">
+          <div className="flex items-center justify-center gap-3 text-[#B69A62]" aria-hidden="true">
+            <span className="w-14 h-px bg-[#B69A62]/70" />
+            <span className="text-xs">❖</span>
+            <span className="w-14 h-px bg-[#B69A62]/70" />
+          </div>
+          <blockquote className="font-serif font-medium text-3xl sm:text-4xl lg:text-[42px] leading-snug text-[#163B59] text-balance">
             “Our purpose is simple: to explore the light of the Word and share its meaning with the world.”
           </blockquote>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-[#7A6238] font-semibold">
-            {settings.siteName} · {settings.tagline}
+          <p className="text-xs text-[#7A6238] font-medium flex flex-wrap items-center justify-center gap-2.5">
+            <BrandWordmark className="text-xl text-[#163B59]" />
+            <span aria-hidden="true">·</span>
+            <span className="font-engraved uppercase tracking-[0.18em] text-[11px]">{settings.tagline}</span>
           </p>
         </div>
 
@@ -527,7 +606,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
           ) : (
             <form
               onSubmit={handleNewsletterSubmit}
-              className="flex flex-col sm:flex-row gap-2.5 max-w-md mx-auto"
+              className="flex flex-col sm:flex-row gap-3 max-w-lg mx-auto"
             >
               <input
                 type="email"
@@ -535,12 +614,12 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 onChange={(e) => setNewsletterEmail(e.target.value)}
                 placeholder="Email for weekly reflections"
                 aria-label="Email address for weekly reflections"
-                className="flex-1 px-4 py-2.5 text-sm bg-white border border-[#D8C19B] rounded-md focus:outline-none focus:border-[#163B59]"
+                className="flex-1 px-5 py-3 text-sm bg-white border border-[#D8C19B] rounded-full shadow-inner focus:outline-none focus:border-[#163B59]"
               />
               <button
                 type="submit"
                 disabled={newsletterState === 'submitting'}
-                className="px-6 py-2.5 rounded-md bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#1E4D73] whitespace-nowrap"
+                className="px-7 py-3 rounded-full bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#1E4D73] whitespace-nowrap transition-colors shadow-sm"
               >
                 {newsletterState === 'submitting' ? 'Saving...' : 'Subscribe'}
               </button>
@@ -553,32 +632,34 @@ export function HomePage({ onNavigate }: HomePageProps) {
           )}
         </div>
 
-        <div className="flex flex-wrap justify-center gap-6 text-xs text-[#163B59] font-medium">
+        <div className="flex flex-wrap justify-center gap-7 text-xs text-[#163B59] font-semibold">
           <button
             type="button"
             onClick={() => onNavigate('category', 'questions')}
-            className="underline underline-offset-4 hover:text-[#7A6238]"
+            className="inline-flex items-center gap-1.5 underline underline-offset-4 hover:text-[#4B84A6]"
           >
-            Questions Worth Exploring &rsaquo;
+            <span>Questions Worth Exploring</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => onNavigate('videos')}
-            className="underline underline-offset-4 hover:text-[#7A6238]"
+            className="inline-flex items-center gap-1.5 underline underline-offset-4 hover:text-[#4B84A6]"
           >
-            Watch Study Videos &rsaquo;
+            <span>Watch Study Videos</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       </section>
 
-      {/* 7. MATCHING COASTAL-DESERT-PILLARS PHOTOGRAPHIC HORIZON STRIP */}
-      <section className="max-w-[1440px] mx-auto grid grid-cols-2 sm:grid-cols-5 border-t border-[#D8C19B]">
+      {/* 7. FULL-BLEED COASTAL-DESERT-PILLARS HORIZON STRIP */}
+      <section className="w-full grid grid-cols-2 sm:grid-cols-5 border-t border-[#B69A62]/60">
         {galleryItems.map((item) => (
           <button
             key={item.label}
             type="button"
             onClick={() => onNavigate(item.route, item.param)}
-            className="relative aspect-[4/3] overflow-hidden bg-[#E9E0CE] group text-left"
+            className="relative aspect-[4/3] overflow-hidden bg-[#E9E0CE] group text-left border-r border-[#B69A62]/30 last:border-r-0"
           >
             <img
               src={item.img}
@@ -586,10 +667,12 @@ export function HomePage({ onNavigate }: HomePageProps) {
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#163B59]/80 via-transparent to-transparent flex items-end p-3.5">
-              <span className="text-[11px] uppercase tracking-[0.16em] text-white font-semibold">
+            <div className="pointer-events-none absolute inset-2 border border-white/25" aria-hidden="true" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#163B59]/85 via-transparent to-transparent flex items-end justify-between p-4">
+              <span className="font-engraved text-[11px] uppercase tracking-[0.16em] text-white font-semibold">
                 {item.label}
               </span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#D8C19B] opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
           </button>
         ))}

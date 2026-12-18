@@ -3,6 +3,10 @@
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Cormorant Garamond", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-brand: "Kelly Slab", "UnifrakturMaguntia", Georgia, serif;
+  --font-oldenglish: "UnifrakturMaguntia", "Old English Text MT", "Cloister Black", cursive, serif;
+  --font-kelly: "Kelly Slab", Georgia, serif;
+  --font-engraved: "Cinzel", "Cormorant Garamond", Georgia, serif;
   --color-desert-sand: #D8C19B;
   --color-limestone: #E9E0CE;
   --color-ocean: #163B59;
@@ -12,26 +16,142 @@
 }
 
 @layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow-x: clip;
+  }
+
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     background-color: #FBF9F4;
     color: #163B59;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  h1, h2, h3, .text-balance {
+  ::selection {
+    background-color: rgba(216, 193, 155, 0.55);
+    color: #163B59;
+  }
+
+  h1,
+  h2,
+  h3,
+  .text-balance {
     text-wrap: balance;
   }
+}
+
+/* Original Old English & Kelly Slab wordmark helpers */
+.font-oldenglish {
+  font-family: var(--font-oldenglish);
+  font-weight: 400;
+}
+
+.font-kelly {
+  font-family: var(--font-kelly);
+  font-weight: 400;
+}
+
+.font-brand {
+  font-family: var(--font-kelly);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* Classical engraved capital letters & Roman numerals */
+.font-engraved {
+  font-family: var(--font-engraved);
+}
+
+/* Full-bleed airy Sky Blue & Desert Sand sunlit atmospheric wash */
+.lk-aura-surface {
+  background-color: #FBF9F4;
+  background-image:
+    radial-gradient(ellipse 72% 48% at 90% 6%, rgba(120, 169, 197, 0.16), transparent 64%),
+    radial-gradient(ellipse 62% 44% at 10% 34%, rgba(216, 193, 155, 0.24), transparent 64%),
+    radial-gradient(ellipse 58% 42% at 84% 78%, rgba(120, 169, 197, 0.13), transparent 64%),
+    radial-gradient(ellipse 50% 36% at 16% 92%, rgba(182, 154, 98, 0.12), transparent 62%);
+}
+
+/* Subtle archival vintage parchment grain overlay */
+.lk-vintage-grain {
+  background-image:
+    radial-gradient(rgba(182, 154, 98, 0.11) 0.75px, transparent 0.75px),
+    radial-gradient(rgba(22, 59, 89, 0.03) 0.5px, transparent 0.5px);
+  background-size: 22px 22px, 11px 11px;
+  background-position: 0 0, 5px 5px;
+}
+
+/* Vintage double-brass luxury card frame */
+.lk-vintage-card {
+  background-color: rgba(255, 255, 255, 0.96);
+  border: 1px solid #DFD2BA;
+  box-shadow:
+    inset 0 0 0 1px rgba(182, 154, 98, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 12px 34px rgba(22, 59, 89, 0.055);
+  transition:
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lk-vintage-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(22, 59, 89, 0.48);
+  box-shadow:
+    inset 0 0 0 1px rgba(182, 154, 98, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 22px 48px rgba(22, 59, 89, 0.10);
+}
+
+/* Static vintage parchment folio surface (no hover lift, ideal for forms/sidebars/quotes) */
+.lk-folio-panel {
+  background-color: rgba(255, 255, 255, 0.96);
+  border: 1px solid #D8C19B;
+  box-shadow:
+    inset 0 0 0 1px rgba(182, 154, 98, 0.18),
+    0 14px 36px rgba(22, 59, 89, 0.06);
+}
+
+/* Archival limestone folio plate */
+.lk-limestone-panel {
+  background-color: rgba(233, 224, 206, 0.72);
+  background-image:
+    radial-gradient(rgba(182, 154, 98, 0.12) 0.75px, transparent 0.75px);
+  background-size: 20px 20px;
+  border: 1px solid rgba(182, 154, 98, 0.55);
+  box-shadow:
+    inset 0 0 0 1px rgba(251, 249, 244, 0.55),
+    0 14px 36px rgba(22, 59, 89, 0.05);
 }
 
 /* Subtle classical Greek limestone fluting accent for architectural framing */
 .limestone-fluted-rule {
   background-image: repeating-linear-gradient(
     90deg,
-    rgba(182, 154, 98, 0.28) 0px,
-    rgba(182, 154, 98, 0.28) 1px,
+    rgba(182, 154, 98, 0.34) 0px,
+    rgba(182, 154, 98, 0.34) 1px,
     transparent 1px,
     transparent 10px
+  );
+}
+
+/* Vintage gilded hairline accent strip */
+.lk-brass-hairline {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(182, 154, 98, 0.65) 20%,
+    rgba(216, 193, 155, 0.95) 50%,
+    rgba(182, 154, 98, 0.65) 80%,
+    transparent 100%
   );
 }
 
@@ -39,7 +159,9 @@
   html {
     scroll-behavior: auto;
   }
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

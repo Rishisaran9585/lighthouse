@@ -1,6 +1,8 @@
 import React from 'react';
+import { ArrowRight } from 'lucide-react';
 import { AppRoute } from '../data/lighthouseData';
 import { usePlatform } from '../context/PlatformContext';
+import { BrandWordmark } from './BrandWordmark';
 
 interface SiteFooterProps {
   onNavigate: (route: AppRoute, param?: string) => void;
@@ -10,18 +12,18 @@ export function SiteFooter({ onNavigate }: SiteFooterProps) {
   const { settings, categories } = usePlatform();
 
   return (
-    <footer className="bg-[#E9E0CE] text-[#163B59] border-t border-[#D8C19B]">
-      {/* Subtle architectural limestone rule */}
-      <div className="h-1.5 w-full limestone-fluted-rule border-b border-[#D8C19B]/70" aria-hidden="true" />
+    <footer className="w-full bg-[#E9E0CE] lk-vintage-grain text-[#163B59] border-t border-[#B69A62]/55">
+      {/* Classical limestone fluted architectural frieze */}
+      <div className="h-2.5 w-full limestone-fluted-rule border-b border-[#B69A62]/45" aria-hidden="true" />
 
-      <div className="max-w-6xl mx-auto px-6 sm:px-10 py-16 grid grid-cols-1 md:grid-cols-12 gap-10 items-start">
+      <div className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 py-16 grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-10 items-center">
         {/* Column 1: Navigation & Resources */}
         <div className="md:col-span-4 grid grid-cols-2 gap-8 text-xs text-[#2E4D66]">
-          <div className="space-y-2.5">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold pb-1">
+          <div className="space-y-3">
+            <p className="font-engraved text-[11px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold pb-1.5 border-b border-[#B69A62]/45">
               Publications
             </p>
-            <ul className="space-y-2">
+            <ul className="space-y-2.5">
               <li>
                 <button type="button" onClick={() => onNavigate('articles')} className="hover:text-[#163B59] hover:underline underline-offset-4 transition-colors">
                   All Articles
@@ -55,11 +57,11 @@ export function SiteFooter({ onNavigate }: SiteFooterProps) {
             </ul>
           </div>
 
-          <div className="space-y-2.5">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold pb-1">
+          <div className="space-y-3">
+            <p className="font-engraved text-[11px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold pb-1.5 border-b border-[#B69A62]/45">
               Categories
             </p>
-            <ul className="space-y-2">
+            <ul className="space-y-2.5">
               {categories.map((cat) => (
                 <li key={cat.id}>
                   <button
@@ -75,27 +77,45 @@ export function SiteFooter({ onNavigate }: SiteFooterProps) {
           </div>
         </div>
 
-        {/* Column 2: Centered Wordmark & Philosophy */}
-        <div className="md:col-span-4 text-center space-y-2.5 py-1 border-y md:border-y-0 md:border-x border-[#D8C19B]/70 px-6">
-          <p className="text-[10px] uppercase tracking-[0.24em] text-[#7A6238] font-semibold">
-            {settings.tagline}
-          </p>
-          <h2 className="font-serif text-3xl font-medium tracking-wide text-[#163B59]">
-            {settings.siteName}
-          </h2>
-          <p className="font-serif italic text-sm text-[#35556E] max-w-xs mx-auto leading-relaxed">
-            Scripture, wisdom, and reflective dialogue—a light standing steady between desert search and open sea.
-          </p>
+        {/* Column 2: Centered Heritage Colophon Folio Box */}
+        <div className="md:col-span-5">
+          <div className="relative bg-[#FBF9F4]/85 border border-[#B69A62]/65 ring-1 ring-inset ring-[#B69A62]/25 rounded-2xl px-6 sm:px-8 py-8 text-center space-y-3.5 shadow-[0_14px_38px_rgba(22,59,89,0.07)]">
+            <div className="pointer-events-none absolute inset-2 rounded-xl border border-[#D8C19B]/40" aria-hidden="true" />
+            <p className="font-engraved text-[10px] sm:text-[11px] uppercase tracking-[0.22em] text-[#7A6238] font-semibold">
+              {settings.tagline}
+            </p>
+            <h2 className="text-[clamp(1.65rem,2.6vw,2.35rem)] leading-none text-[#163B59] py-0.5 max-w-full overflow-hidden">
+              <BrandWordmark />
+            </h2>
+            <div className="flex items-center justify-center gap-3 text-[#B69A62]" aria-hidden="true">
+              <span className="w-12 h-px bg-[#B69A62]/75" />
+              <span className="text-[10px]">◆</span>
+              <span className="w-12 h-px bg-[#B69A62]/75" />
+            </div>
+            <p className="font-serif italic text-sm sm:text-[15px] text-[#35556E] max-w-sm mx-auto leading-relaxed">
+              Scripture, wisdom, and reflective dialogue—a light standing steady between desert search and open sea.
+            </p>
+          </div>
         </div>
 
         {/* Column 3: Contact & Stewardship */}
-        <div className="md:col-span-4 md:text-right space-y-2.5 text-xs text-[#2E4D66]">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold pb-1">
+        <div className="md:col-span-3 md:text-right space-y-3 text-xs text-[#2E4D66]">
+          <p className="font-engraved text-[11px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold pb-1.5 border-b border-[#B69A62]/45 md:inline-block">
             Correspondence
           </p>
           <p className="text-[#163B59] font-semibold">{settings.contactEmail}</p>
           <p>{settings.submissionsEmail}</p>
-          <div className="pt-3 flex md:justify-end flex-wrap gap-4">
+          <div className="pt-2 flex md:justify-end">
+            <button
+              type="button"
+              onClick={() => onNavigate('contact')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#163B59] text-white text-xs font-semibold hover:bg-[#1E4D73] ring-1 ring-inset ring-white/15 transition-colors shadow-sm"
+            >
+              <span>Write to Us</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="pt-2 flex md:justify-end flex-wrap gap-3.5">
             <button type="button" onClick={() => onNavigate('about')} className="hover:text-[#163B59] underline underline-offset-4">
               About Us
             </button>
@@ -112,10 +132,13 @@ export function SiteFooter({ onNavigate }: SiteFooterProps) {
         </div>
       </div>
 
-      {/* Deep Ocean Blue Copyright Strip */}
-      <div className="bg-[#163B59] text-[#DCE7F0] py-4 px-6 sm:px-10 border-t border-[#B69A62]/30">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px]">
-          <p>Copyright © {new Date().getFullYear()} {settings.siteName}. All Rights Reserved.</p>
+      {/* Full-Width Deep Ocean Blue Copyright Strip */}
+      <div className="w-full bg-[#163B59] text-[#DCE7F0] py-4 px-6 sm:px-10 lg:px-14 xl:px-20 border-t border-[#B69A62]/55">
+        <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px]">
+          <p>
+            Copyright © {new Date().getFullYear()}{' '}
+            <BrandWordmark className="text-sm text-[#E9E0CE]" />. All Rights Reserved.
+          </p>
           <p className="text-[#A8C6DA]">{settings.bibleTranslation}</p>
         </div>
       </div>

@@ -5,15 +5,21 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  Play,
   Search,
 } from 'lucide-react';
 import {
   AppRoute,
   ArticleRecord,
   CategoryName,
+  PHOTOS,
   SUGGESTED_QUESTIONS,
+  VideoRecord,
 } from '../data/lighthouseData';
 import { usePlatform } from '../context/PlatformContext';
+import { BrandWordmark } from '../components/BrandWordmark';
+import { VideoPlayerModal } from '../components/VideoPlayerModal';
+import { getInstantThumbnailFromVideoUrl } from '../lib/videoUtils';
 
 interface ArticlesLibraryPageProps {
   mode: 'articles' | 'category' | 'article';
@@ -33,6 +39,7 @@ export function ArticlesLibraryPage({
   const {
     articles,
     categories,
+    videos,
     questions,
     comments,
     savedArticleIds,
@@ -43,9 +50,10 @@ export function ArticlesLibraryPage({
   } = usePlatform();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCat, setSelectedCat] = useState<'All' | CategoryName>('All');
+  const [selectedCat, setSelectedCat] = useState<'All' | CategoryName | 'Videos'>('All');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'popular'>('newest');
   const [page, setPage] = useState(1);
+  const [activeVideo, setActiveVideo] = useState<VideoRecord | null>(null);
 
   // Guest Dialogue & Question composer state
   const [commentAuthor, setCommentAuthor] = useState('');
@@ -109,6 +117,25 @@ export function ArticlesLibraryPage({
     return sorted;
   }, [articles, selectedCat, searchQuery, sortBy]);
 
+  const filteredVideos = useMemo(() => {
+    const published = videos.filter((v) => v.published);
+    const q = searchQuery.trim().toLowerCase();
+    const list = published.filter(
+      (v) =>
+        !q ||
+        v.title.toLowerCase().includes(q) ||
+        v.description.toLowerCase().includes(q) ||
+        v.category.toLowerCase().includes(q)
+    );
+    const sorted = [...list];
+    if (sortBy === 'oldest') {
+      sorted.sort((a, b) => a.publishedDate.localeCompare(b.publishedDate));
+    } else {
+      sorted.sort((a, b) => b.publishedDate.localeCompare(a.publishedDate));
+    }
+    return sorted;
+  }, [videos, searchQuery, sortBy]);
+
   const totalPages = Math.max(1, Math.ceil(filteredArticles.length / PAGE_SIZE));
   const paginatedArticles = filteredArticles.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -157,20 +184,20 @@ export function ArticlesLibraryPage({
     const blocks = currentArticle.content.split('\n\n');
 
     return (
-      <article className="bg-[#FBF9F4] text-[#163B59] pb-24">
+      <article className="w-full bg-[#FBF9F4] text-[#163B59] lk-aura-surface pb-24">
         {/* Limestone Editorial Article Masthead */}
-        <div className="bg-[#E9E0CE]/75 border-b border-[#D8C19B] py-14 px-6 sm:px-10 mb-12">
-          <div className="max-w-4xl mx-auto space-y-5">
+        <div className="w-full bg-[#E9E0CE]/80 lk-vintage-grain border-b border-[#B69A62]/55 py-14 px-6 sm:px-10 lg:px-14 xl:px-20 mb-14">
+          <div className="max-w-5xl mx-auto space-y-5">
             <button
               type="button"
               onClick={() => onNavigate('articles')}
-              className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.16em] text-[#45637A] hover:text-[#163B59] font-medium"
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white/95 border border-[#D8C19B] text-xs font-semibold text-[#163B59] hover:border-[#163B59] shadow-sm transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>All Articles</span>
             </button>
 
-            <div className="text-xs uppercase tracking-[0.14em] text-[#7A6238] font-medium flex flex-wrap items-center gap-2">
+            <div className="text-xs font-engraved uppercase tracking-[0.16em] text-[#7A6238] font-medium flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={() =>
@@ -179,28 +206,28 @@ export function ArticlesLibraryPage({
                     categories.find((c) => c.name === currentArticle.category)?.slug || 'inspirational'
                   )
                 }
-                className="font-semibold text-[#163B59] hover:underline"
+                className="font-semibold text-[#163B59] hover:underline underline-offset-4"
               >
                 {currentArticle.category}
               </button>
-              <span aria-hidden="true">·</span>
+              <span className="text-[#B69A62]" aria-hidden="true">◆</span>
               <span>By {currentArticle.author}</span>
-              <span aria-hidden="true">·</span>
+              <span className="text-[#B69A62]" aria-hidden="true">·</span>
               <span className="tabular-nums">{currentArticle.publishedDate}</span>
-              <span aria-hidden="true">·</span>
+              <span className="text-[#B69A62]" aria-hidden="true">·</span>
               <span>{currentArticle.readTime}</span>
             </div>
 
-            <h1 className="font-serif font-medium text-[clamp(2.35rem,4.5vw,3.75rem)] leading-[1.08] text-[#163B59] text-balance">
+            <h1 className="font-serif font-semibold text-[clamp(2.4rem,4.6vw,4rem)] leading-[1.06] text-[#163B59] text-balance">
               {currentArticle.title}
             </h1>
 
-            <p className="text-base sm:text-lg text-[#2E4D66] leading-relaxed max-w-2xl">
+            <p className="font-serif italic text-lg sm:text-xl text-[#2E4D66] leading-relaxed max-w-3xl">
               {currentArticle.excerpt}
             </p>
 
             {/* Scripture Reference Strip & Bookmark */}
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#D8C19B]">
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-5 border-t border-[#B69A62]/45">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#2E4D66] font-medium">
                 <BookOpen className="w-4 h-4 text-[#7A6238]" />
                 <span>Scripture References: {currentArticle.scriptureRefs.join(' · ')}</span>
@@ -208,31 +235,32 @@ export function ArticlesLibraryPage({
               <button
                 type="button"
                 onClick={() => toggleSaveArticle(currentArticle.id)}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold uppercase tracking-[0.14em] border transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-semibold border transition-colors ${
                   isSaved
                     ? 'bg-[#163B59] text-white border-[#163B59]'
                     : 'bg-[#FBF9F4] border-[#D8C19B] text-[#163B59] hover:border-[#163B59]'
                 }`}
               >
                 {isSaved ? <Check className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
-                <span>{isSaved ? 'Bookmarked' : 'Bookmark'}</span>
+                <span>{isSaved ? 'Bookmarked' : 'Bookmark Essay'}</span>
               </button>
             </div>
           </div>
         </div>
 
         {/* Photographic Featured Plate with Scholarly Caption */}
-        <div className="max-w-4xl mx-auto px-6 sm:px-10 mb-14 space-y-2.5">
-          <div className="aspect-[16/9] rounded-lg overflow-hidden border border-[#D8C19B] bg-[#E9E0CE]">
+        <div className="max-w-5xl mx-auto px-6 sm:px-10 mb-14 space-y-3">
+          <div className="relative aspect-[16/9] rounded-3xl overflow-hidden border border-[#B69A62]/70 shadow-[0_26px_64px_rgba(22,59,89,0.14)] bg-[#E9E0CE]">
             <img
               src={currentArticle.imageUrl}
               alt={currentArticle.title}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
+            <div className="pointer-events-none absolute inset-3.5 rounded-2xl border border-white/40" aria-hidden="true" />
           </div>
-          <p className="text-xs font-serif italic text-[#4E677B]">
-            {currentArticle.category} Study — {currentArticle.title} ({currentArticle.scriptureRefs.join(', ')})
+          <p className="text-xs font-serif italic text-[#4E677B] px-1">
+            Plate I — {currentArticle.category} Study: {currentArticle.title} ({currentArticle.scriptureRefs.join(', ')})
           </p>
         </div>
 
@@ -266,12 +294,17 @@ export function ArticlesLibraryPage({
 
         {/* Scripture Study Summary Callout */}
         {currentArticle.scriptureRefs.length > 0 && (
-          <div className="max-w-2xl mx-auto px-6 mt-12">
-            <div className="bg-[#E9E0CE]/60 border-y border-[#D8C19B] py-6 px-6 space-y-2 text-center">
-              <p className="text-[10px] uppercase tracking-[0.22em] text-[#7A6238] font-semibold">
+          <div className="max-w-2xl mx-auto px-6 mt-14">
+            <div className="lk-limestone-panel rounded-2xl py-7 px-6 space-y-2.5 text-center">
+              <div className="flex items-center justify-center gap-3 text-[#B69A62]" aria-hidden="true">
+                <span className="w-10 h-px bg-[#B69A62]/70" />
+                <span className="text-[10px]">❖</span>
+                <span className="w-10 h-px bg-[#B69A62]/70" />
+              </div>
+              <p className="font-engraved text-[10px] uppercase tracking-[0.22em] text-[#7A6238] font-semibold">
                 Scripture Anchors for Further Study
               </p>
-              <p className="font-serif italic text-xl text-[#163B59]">
+              <p className="font-serif italic text-2xl text-[#163B59]">
                 {currentArticle.scriptureRefs.join('  ·  ')}
               </p>
             </div>
@@ -279,12 +312,12 @@ export function ArticlesLibraryPage({
         )}
 
         {/* Guest Reader Dialogue */}
-        <section className="max-w-2xl mx-auto px-6 mt-14 pt-12 border-t border-[#DFD2BA] space-y-6">
-          <h2 className="font-serif font-medium text-3xl text-[#163B59]">Reader Dialogue</h2>
+        <section className="max-w-2xl mx-auto px-6 mt-14 pt-12 border-t border-[#D8C19B] space-y-6">
+          <h2 className="font-serif font-semibold text-3xl text-[#163B59]">Reader Dialogue</h2>
 
           <form
             onSubmit={handleCommentSubmit}
-            className="space-y-4 bg-white border border-[#DFD2BA] rounded-lg p-6"
+            className="space-y-4 lk-folio-panel rounded-2xl p-6 sm:p-7"
           >
             <input
               type="text"
@@ -293,7 +326,7 @@ export function ArticlesLibraryPage({
               onChange={(e) => setCommentAuthor(e.target.value)}
               placeholder="Your Name"
               aria-label="Your Name"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md focus:outline-none focus:border-[#163B59]"
+              className="w-full px-4 py-2.5 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-xl focus:outline-none focus:border-[#163B59]"
             />
             <textarea
               id="article-comment"
@@ -302,7 +335,7 @@ export function ArticlesLibraryPage({
               value={commentBody}
               onChange={(e) => setCommentBody(e.target.value)}
               placeholder="Share a thoughtful reflection on this passage..."
-              className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md focus:outline-none focus:border-[#163B59]"
+              className="w-full px-4 py-2.5 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-xl focus:outline-none focus:border-[#163B59]"
             />
             <div className="flex flex-wrap items-center justify-between gap-4">
               <span className="text-xs text-[#4E677B]">
@@ -311,7 +344,7 @@ export function ArticlesLibraryPage({
               <button
                 type="submit"
                 disabled={commentStatus === 'submitting'}
-                className="px-6 py-2.5 rounded-md bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#1E4D73]"
+                className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#1E4D73] transition-colors"
               >
                 {commentStatus === 'submitting' ? 'Submitting...' : 'Submit Reflection'}
               </button>
@@ -331,7 +364,7 @@ export function ArticlesLibraryPage({
           {articleComments.length > 0 && (
             <div className="space-y-4">
               {articleComments.map((c) => (
-                <div key={c.id} className="bg-white border border-[#DFD2BA] rounded-lg p-5 space-y-1.5">
+                <div key={c.id} className="lk-folio-panel rounded-2xl p-5 space-y-1.5">
                   <div className="text-xs text-[#5E778B] flex items-center justify-between">
                     <span className="font-semibold text-[#163B59]">{c.authorName}</span>
                     <span className="tabular-nums">{c.createdAt.slice(0, 10)}</span>
@@ -345,9 +378,9 @@ export function ArticlesLibraryPage({
 
         {/* Related Reading */}
         {related.length > 0 && (
-          <section className="max-w-6xl mx-auto px-6 sm:px-10 mt-16 pt-14 border-t border-[#DFD2BA]">
-            <h2 className="font-serif font-medium text-3xl text-[#163B59] mb-8 text-center">
-              Continue Reading
+          <section className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 mt-16 pt-14 border-t border-[#DFD2BA]">
+            <h2 className="font-serif font-semibold text-3xl sm:text-4xl text-[#163B59] mb-8 text-center">
+              Continue <span className="italic text-[#4B84A6]">Reading</span>
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-7">
               {related.map((rel) => (
@@ -355,9 +388,9 @@ export function ArticlesLibraryPage({
                   key={rel.id}
                   type="button"
                   onClick={() => onNavigate('article', rel.slug)}
-                  className="text-left group space-y-3 bg-white border border-[#E5DAC5] rounded-lg overflow-hidden p-4 hover:border-[#163B59]/50 transition-colors"
+                  className="text-left group space-y-3 lk-vintage-card rounded-2xl overflow-hidden p-4"
                 >
-                  <div className="aspect-[4/3] rounded-md overflow-hidden bg-[#E9E0CE]">
+                  <div className="aspect-[16/10] rounded-xl overflow-hidden bg-[#E9E0CE]">
                     <img
                       src={rel.imageUrl}
                       alt={rel.title}
@@ -365,10 +398,10 @@ export function ArticlesLibraryPage({
                       className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                     />
                   </div>
-                  <p className="text-[11px] uppercase tracking-[0.14em] text-[#7A6238]">
+                  <p className="text-xs text-[#7A6238] font-medium">
                     {rel.category} · {rel.readTime}
                   </p>
-                  <h3 className="font-serif text-2xl font-medium text-[#163B59] leading-snug">{rel.title}</h3>
+                  <h3 className="font-serif text-2xl font-semibold text-[#163B59] leading-snug">{rel.title}</h3>
                 </button>
               ))}
             </div>
@@ -380,6 +413,7 @@ export function ArticlesLibraryPage({
 
   // --- BLOG LISTING & CATEGORY PAGES ---
   const isQuestionsCategory = selectedCat === 'Questions';
+  const isVideosTab = selectedCat === 'Videos';
   const answeredQuestions = questions.filter((q) => q.status === 'answered');
 
   const handleQuestionSubmit = async (e: React.FormEvent) => {
@@ -401,41 +435,56 @@ export function ArticlesLibraryPage({
   };
 
   return (
-    <div className="bg-[#FBF9F4] text-[#163B59] min-h-screen pb-24">
-      {/* Split Deep Ocean Blue & Photorealistic Banner */}
-      <section className="bg-[#163B59] text-white border-b border-[#B69A62]/40">
-        <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 items-stretch min-h-[290px]">
-          <div className="lg:col-span-7 flex flex-col justify-center px-6 sm:px-12 lg:px-16 py-12 space-y-3">
-            <p className="text-[11px] uppercase tracking-[0.22em] text-[#D8C19B] font-semibold">
-              {activeCategoryObj ? 'Editorial Category' : 'Lighthouse Keyes Archive'}
+    <div className="w-full bg-[#FBF9F4] text-[#163B59] lk-aura-surface min-h-screen pb-24">
+      {/* Full-Bleed Split Deep Ocean Blue & Photorealistic Banner */}
+      <section className="w-full bg-[#163B59] text-white border-b border-[#B69A62]/60">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 items-stretch min-h-[320px]">
+          <div className="lg:col-span-7 flex flex-col justify-center px-6 sm:px-10 lg:px-14 xl:px-20 py-14 space-y-3.5">
+            <p className="font-engraved text-[11px] uppercase tracking-[0.22em] text-[#D8C19B] font-semibold flex items-center gap-2.5">
+              <span className="inline-block w-6 h-px bg-[#B69A62]" aria-hidden="true" />
+              {isVideosTab ? (
+                <span>Video Library</span>
+              ) : activeCategoryObj ? (
+                <span>Editorial Category</span>
+              ) : (
+                <span>
+                  <BrandWordmark className="text-xl text-white normal-case tracking-normal mr-1.5" />
+                  Archive
+                </span>
+              )}
             </p>
-            <h1 className="font-serif font-medium text-4xl sm:text-5xl text-white">
-              {activeCategoryObj
-                ? activeCategoryObj.name === 'Questions'
-                  ? 'Questions Worth Exploring'
-                  : activeCategoryObj.name
-                : 'Articles & Reflections'}
+            <h1 className="font-serif font-semibold text-4xl sm:text-5xl text-white leading-tight">
+              {isVideosTab
+                ? 'Videos & Visual Reflections'
+                : activeCategoryObj
+                  ? activeCategoryObj.name === 'Questions'
+                    ? 'Questions Worth Exploring'
+                    : activeCategoryObj.name
+                  : 'Articles & Reflections'}
             </h1>
-            <p className="text-sm sm:text-base text-[#DCE7F0] max-w-xl leading-relaxed font-normal">
-              {activeCategoryObj
-                ? activeCategoryObj.description
-                : 'Discover biblical reflections, Christian essays, spiritual healing notes, and poetic psalms.'}
+            <p className="text-sm sm:text-base text-[#DCE7F0] max-w-2xl leading-relaxed font-normal">
+              {isVideosTab
+                ? 'Christian teachings, biblical studies, and inspirational visual reflections.'
+                : activeCategoryObj
+                  ? activeCategoryObj.description
+                  : 'Discover biblical reflections, Christian essays, spiritual healing notes, and poetic psalms.'}
             </p>
           </div>
-          <div className="lg:col-span-5 relative min-h-[210px] bg-[#0F2B42]">
+          <div className="lg:col-span-5 relative min-h-[220px] bg-[#0F2B42]">
             <img
-              src={activeCategoryObj?.imageUrl || categories[0]?.imageUrl}
-              alt={activeCategoryObj ? activeCategoryObj.name : 'Coastal desert lighthouse archive'}
+              src={isVideosTab ? PHOTOS.heroLighthouse : activeCategoryObj?.imageUrl || categories[0]?.imageUrl}
+              alt={isVideosTab ? 'Lighthouse overlooking sea and sky' : activeCategoryObj ? activeCategoryObj.name : 'Coastal desert lighthouse archive'}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
+            <div className="pointer-events-none absolute inset-3.5 rounded-2xl border border-[#D8C19B]/40" aria-hidden="true" />
           </div>
         </div>
       </section>
 
-      <div className="max-w-6xl mx-auto px-6 sm:px-10 pt-12 space-y-10">
+      <div className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 pt-12 space-y-10">
         {/* Clean Interactive Filter Bar */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-[#DFD2BA]">
+        <div className="lk-folio-panel rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Article categories">
             <button
               type="button"
@@ -444,10 +493,10 @@ export function ArticlesLibraryPage({
                 setPage(1);
                 onNavigate('articles');
               }}
-              className={`px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] rounded-md transition-colors whitespace-nowrap ${
+              className={`px-4 py-2 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
                 selectedCat === 'All'
                   ? 'bg-[#163B59] text-white'
-                  : 'bg-[#E9E0CE]/60 border border-[#D8C19B] text-[#163B59] hover:bg-[#E9E0CE]'
+                  : 'bg-white border border-[#D8C19B] text-[#163B59] hover:bg-[#E9E0CE]'
               }`}
             >
               All
@@ -461,20 +510,35 @@ export function ArticlesLibraryPage({
                   setPage(1);
                   onNavigate('category', cat.slug);
                 }}
-                className={`px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] rounded-md transition-colors whitespace-nowrap ${
+                className={`px-4 py-2 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
                   selectedCat === cat.name
                     ? 'bg-[#163B59] text-white'
-                    : 'bg-[#E9E0CE]/60 border border-[#D8C19B] text-[#163B59] hover:bg-[#E9E0CE]'
+                    : 'bg-white border border-[#D8C19B] text-[#163B59] hover:bg-[#E9E0CE]'
                 }`}
               >
                 {cat.name}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCat('Videos');
+                setPage(1);
+              }}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
+                isVideosTab
+                  ? 'bg-[#163B59] text-white'
+                  : 'bg-white border border-[#D8C19B] text-[#163B59] hover:bg-[#E9E0CE]'
+              }`}
+            >
+              <Play className="w-3 h-3 fill-current" />
+              <span>Videos</span>
+            </button>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative sm:w-60">
-              <Search className="w-3.5 h-3.5 text-[#5E778B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="relative sm:w-64">
+              <Search className="w-3.5 h-3.5 text-[#5E778B] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={searchQuery}
@@ -484,7 +548,7 @@ export function ArticlesLibraryPage({
                 }}
                 placeholder="Search title or author..."
                 aria-label="Search articles"
-                className="w-full pl-9 pr-3.5 py-2 text-xs bg-white border border-[#D8C19B] rounded-md focus:outline-none focus:border-[#163B59]"
+                className="w-full pl-10 pr-4 py-2 text-xs bg-white border border-[#D8C19B] rounded-full focus:outline-none focus:border-[#163B59]"
               />
             </div>
 
@@ -492,7 +556,7 @@ export function ArticlesLibraryPage({
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'popular')}
               aria-label="Sort articles"
-              className="px-4 py-2 text-xs bg-white border border-[#D8C19B] rounded-md text-[#163B59] focus:outline-none font-medium"
+              className="px-4 py-2 text-xs bg-white border border-[#D8C19B] rounded-full text-[#163B59] focus:outline-none font-medium"
             >
               <option value="newest">Sort: Newest</option>
               <option value="oldest">Sort: Oldest</option>
@@ -505,15 +569,15 @@ export function ArticlesLibraryPage({
         {isQuestionsCategory && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
             <div className="lg:col-span-7 space-y-6">
-              <div className="bg-[#E9E0CE]/55 border border-[#D8C19B] rounded-lg p-6 space-y-4">
-                <h2 className="font-serif font-medium text-2xl text-[#163B59]">Suggested Topics</h2>
+              <div className="lk-vintage-card rounded-2xl p-6 space-y-4">
+                <h2 className="font-serif font-semibold text-2xl text-[#163B59]">Suggested Topics</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-[#2E4D66]">
                   {SUGGESTED_QUESTIONS.map((item) => (
                     <button
                       key={item}
                       type="button"
                       onClick={() => setQText(item)}
-                      className="text-left p-3 rounded-md bg-white border border-[#DFD2BA] hover:border-[#163B59] transition-colors font-medium"
+                      className="text-left p-3.5 rounded-xl bg-[#FBF9F4] border border-[#DFD2BA] hover:border-[#163B59] transition-colors font-medium"
                     >
                       {item}
                     </button>
@@ -522,13 +586,13 @@ export function ArticlesLibraryPage({
               </div>
 
               <div className="space-y-4">
-                <h2 className="font-serif font-medium text-3xl text-[#163B59]">Answered Questions</h2>
+                <h2 className="font-serif font-semibold text-3xl text-[#163B59]">Answered Questions</h2>
                 {answeredQuestions.map((q) => (
-                  <div key={q.id} className="bg-white border border-[#DFD2BA] rounded-lg p-6 space-y-2.5">
-                    <p className="text-[11px] uppercase tracking-[0.14em] text-[#7A6238] font-medium">
+                  <div key={q.id} className="lk-vintage-card rounded-2xl p-6 space-y-2.5">
+                    <p className="font-engraved text-[11px] uppercase tracking-[0.14em] text-[#7A6238] font-medium">
                       {q.category} · Submitted by {q.name}
                     </p>
-                    <h3 className="font-serif text-2xl font-medium text-[#163B59]">{q.question}</h3>
+                    <h3 className="font-serif text-2xl font-semibold text-[#163B59]">{q.question}</h3>
                     <p className="text-sm text-[#2E4D66] leading-relaxed">{q.answer}</p>
                   </div>
                 ))}
@@ -536,8 +600,8 @@ export function ArticlesLibraryPage({
             </div>
 
             <div className="lg:col-span-5">
-              <div className="bg-[#E9E0CE]/80 border border-[#D8C19B] rounded-lg p-6 sm:p-7 space-y-4 sticky top-24">
-                <h2 className="font-serif font-medium text-2xl text-[#163B59]">Submit Your Question</h2>
+              <div className="bg-[#E9E0CE]/85 lk-vintage-grain border border-[#D8C19B] rounded-2xl p-6 sm:p-7 space-y-4 sticky top-24 shadow-[0_14px_34px_rgba(22,59,89,0.08)]">
+                <h2 className="font-serif font-semibold text-2xl text-[#163B59]">Submit Your Question</h2>
                 <p className="text-xs text-[#2E4D66] leading-relaxed">
                   Have a biblical or spiritual question? Submit it for editorial reflection and community study.
                 </p>
@@ -561,19 +625,19 @@ export function ArticlesLibraryPage({
                       value={qName}
                       onChange={(e) => setQName(e.target.value)}
                       placeholder="Your Name"
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D8C19B] rounded-md"
+                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D8C19B] rounded-xl"
                     />
                     <input
                       type="email"
                       value={qEmail}
                       onChange={(e) => setQEmail(e.target.value)}
                       placeholder="Email Address (optional)"
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D8C19B] rounded-md"
+                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D8C19B] rounded-xl"
                     />
                     <select
                       value={qCategory}
                       onChange={(e) => setQCategory(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D8C19B] rounded-md"
+                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D8C19B] rounded-xl"
                     >
                       <option>Faith & Suffering</option>
                       <option>Teachings of Jesus</option>
@@ -586,7 +650,7 @@ export function ArticlesLibraryPage({
                       value={qText}
                       onChange={(e) => setQText(e.target.value)}
                       placeholder="Write your question..."
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D8C19B] rounded-md"
+                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D8C19B] rounded-xl"
                     />
                     {qError && (
                       <p className="text-xs text-red-700" role="alert">
@@ -595,7 +659,7 @@ export function ArticlesLibraryPage({
                     )}
                     <button
                       type="submit"
-                      className="w-full py-3 rounded-md bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#1E4D73]"
+                      className="w-full py-3 rounded-full bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#1E4D73]"
                     >
                       Submit Question
                     </button>
@@ -606,8 +670,64 @@ export function ArticlesLibraryPage({
           </div>
         )}
 
+        {/* Videos Tab Grid Inside Articles */}
+        {isVideosTab && (
+          filteredVideos.length === 0 ? (
+            <div className="py-16 px-6 text-center space-y-4">
+              <p className="font-serif text-3xl text-[#163B59]">No videos found.</p>
+              <p className="text-sm text-[#45637A]">Try clearing your search filter or exploring articles.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSelectedCat('All');
+                  onNavigate('articles');
+                }}
+                className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs font-semibold"
+              >
+                Show All Articles
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {filteredVideos.map((vid) => (
+                <button
+                  key={vid.id}
+                  type="button"
+                  onClick={() => setActiveVideo(vid)}
+                  className="group text-left lk-vintage-card rounded-2xl overflow-hidden"
+                >
+                  <div className="relative aspect-[16/10] bg-[#163B59] overflow-hidden">
+                    <img
+                      src={vid.thumbnailUrl || getInstantThumbnailFromVideoUrl(vid.videoUrl) || PHOTOS.heroLighthouse}
+                      alt={vid.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+                    />
+                    <div className="absolute inset-0 bg-[#163B59]/35 flex items-center justify-center">
+                      <span className="w-12 h-12 rounded-full bg-[#D8C19B] text-[#163B59] flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
+                        <Play className="w-4 h-4 fill-current ml-0.5" />
+                      </span>
+                    </div>
+                    <span className="absolute bottom-3 right-3 px-2.5 py-0.5 rounded-full bg-[#163B59]/90 text-white text-[11px] tabular-nums">
+                      {vid.duration}
+                    </span>
+                  </div>
+                  <div className="p-6 space-y-2">
+                    <p className="text-xs text-[#7A6238] font-medium">
+                      {vid.category} · {vid.publishedDate}
+                    </p>
+                    <h2 className="font-serif font-semibold text-2xl text-[#163B59] leading-snug">{vid.title}</h2>
+                    <p className="text-xs sm:text-sm text-[#45637A] line-clamp-2 leading-relaxed">{vid.description}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )
+        )}
+
         {/* Editorial Article Grid */}
-        {!isQuestionsCategory && paginatedArticles.length === 0 ? (
+        {!isQuestionsCategory && !isVideosTab && paginatedArticles.length === 0 ? (
           <div className="py-16 px-6 text-center space-y-4">
             <p className="font-serif text-3xl text-[#163B59]">No articles found.</p>
             <p className="text-sm text-[#45637A]">Try another keyword or explore a different category.</p>
@@ -618,51 +738,52 @@ export function ArticlesLibraryPage({
                 setSelectedCat('All');
                 onNavigate('articles');
               }}
-              className="px-6 py-2.5 rounded-md bg-[#163B59] text-white text-xs uppercase tracking-[0.16em] font-semibold"
+              className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs font-semibold"
             >
               Show All Articles
             </button>
           </div>
         ) : (
-          !isQuestionsCategory && (
+          !isQuestionsCategory && !isVideosTab && (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                 {paginatedArticles.map((article) => (
                   <div
                     key={article.id}
-                    className="flex flex-col justify-between bg-white border border-[#E5DAC5] rounded-lg overflow-hidden"
+                    className="flex flex-col justify-between lk-vintage-card rounded-2xl overflow-hidden"
                   >
                     <div>
                       <button
                         type="button"
                         onClick={() => onNavigate('article', article.slug)}
-                        className="block w-full aspect-[4/3] overflow-hidden bg-[#E9E0CE] group"
+                        className="relative block w-full aspect-[16/10] overflow-hidden bg-[#E9E0CE] group"
                       >
                         <img
                           src={article.imageUrl}
                           alt={article.title}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                          className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
                         />
+                        <div className="pointer-events-none absolute inset-2.5 rounded-xl border border-white/25" aria-hidden="true" />
                       </button>
                       <div className="p-6 space-y-2.5">
-                        <p className="text-[11px] uppercase tracking-[0.12em] text-[#7A6238] font-medium">
+                        <p className="text-xs text-[#7A6238] font-medium">
                           {article.category} · {article.publishedDate} · {article.readTime}
                         </p>
-                        <h2 className="font-serif text-2xl font-medium text-[#163B59] leading-snug">
+                        <h2 className="font-serif text-2xl font-semibold text-[#163B59] leading-snug">
                           {article.title}
                         </h2>
-                        <p className="text-xs text-[#45637A] line-clamp-3 leading-relaxed">
+                        <p className="text-xs sm:text-sm text-[#45637A] line-clamp-3 leading-relaxed">
                           {article.excerpt}
                         </p>
                       </div>
                     </div>
-                    <div className="px-6 pb-6 pt-3 border-t border-[#EDE4D3] flex items-center justify-between">
-                      <span className="text-[11px] text-[#5E778B]">{article.author}</span>
+                    <div className="px-6 pb-6 pt-4 border-t border-[#EDE4D3] flex items-center justify-between">
+                      <span className="text-xs text-[#5E778B] font-medium">{article.author}</span>
                       <button
                         type="button"
                         onClick={() => onNavigate('article', article.slug)}
-                        className="text-xs font-semibold text-[#163B59] hover:text-[#7A6238] underline underline-offset-4"
+                        className="text-xs font-semibold text-[#163B59] hover:text-[#4B84A6] underline underline-offset-4"
                       >
                         Read More &rsaquo;
                       </button>
@@ -677,7 +798,7 @@ export function ArticlesLibraryPage({
                     type="button"
                     disabled={page === 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="px-5 py-2 rounded-md border border-[#D8C19B] bg-white text-xs font-semibold text-[#163B59] disabled:opacity-40"
+                    className="px-5 py-2.5 rounded-full border border-[#D8C19B] bg-white text-xs font-semibold text-[#163B59] disabled:opacity-40 hover:border-[#163B59]"
                   >
                     Previous
                   </button>
@@ -688,7 +809,7 @@ export function ArticlesLibraryPage({
                     type="button"
                     disabled={page === totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="px-5 py-2 rounded-md border border-[#D8C19B] bg-white text-xs font-semibold text-[#163B59] disabled:opacity-40"
+                    className="px-5 py-2.5 rounded-full border border-[#D8C19B] bg-white text-xs font-semibold text-[#163B59] disabled:opacity-40 hover:border-[#163B59]"
                   >
                     Next
                   </button>
@@ -698,6 +819,11 @@ export function ArticlesLibraryPage({
           )
         )}
       </div>
+
+      {/* Inline Video Modal when watching from Articles -> Videos Tab */}
+      {activeVideo && (
+        <VideoPlayerModal video={activeVideo} onClose={() => setActiveVideo(null)} />
+      )}
     </div>
   );
 }

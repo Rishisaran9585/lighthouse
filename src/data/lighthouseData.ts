@@ -158,7 +158,7 @@ export const PHOTOS = {
 };
 
 export const INITIAL_SETTINGS: SiteSettingsRecord = {
-  siteName: 'Lighthouse Keyes',
+  siteName: 'LighthouseKeyes',
   tagline: 'Where the Word Sparks Dialogue',
   contactEmail: 'info@lighthousekeyes.com',
   submissionsEmail: 'writeto@lighthousekeyes.com',

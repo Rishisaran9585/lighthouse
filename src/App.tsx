@@ -98,12 +98,12 @@ function AppShell() {
   const isAdminView = state.route === 'admin';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FBF9F4] text-[#163B59]">
+    <div className="min-h-screen w-full flex flex-col bg-[#FBF9F4] text-[#163B59] overflow-x-clip">
       {!isAdminView && (
         <SiteHeader currentRoute={state.route} onNavigate={handleNavigate} />
       )}
 
-      <main className="flex-1">
+      <main className="flex-1 w-full">
         {state.route === 'home' && <HomePage onNavigate={handleNavigate} />}
 
         {(state.route === 'articles' ||

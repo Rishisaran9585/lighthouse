@@ -15,6 +15,10 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '2mb' }));
 
+const UPLOADS_DIR = path.resolve(__dirname, 'uploads');
+fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+app.use('/uploads', express.static(UPLOADS_DIR));
+
 // Runtime session signing secret (read from env or ephemeral random bytes)
 const SESSION_SECRET = process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
@@ -325,6 +329,219 @@ app.post('/api/admin/seo-assist', requireAdminAuth, async (req: Request, res: Re
     const message = err instanceof Error ? err.message : 'SEO assistant failed.';
     res.status(502).json({ error: message });
   }
+});
+
+// Server-Side Media Upload (Images & Videos up to 100 MB)
+const UPLOAD_MIME_TO_EXT: Record<string, { ext: string; kind: 'image' | 'video' }> = {
+  'image/jpeg': { ext: '.jpg', kind: 'image' },
+  'image/jpg': { ext: '.jpg', kind: 'image' },
+  'image/png': { ext: '.png', kind: 'image' },
+  'image/webp': { ext: '.webp', kind: 'image' },
+  'image/gif': { ext: '.gif', kind: 'image' },
+  'video/mp4': { ext: '.mp4', kind: 'video' },
+  'video/x-m4v': { ext: '.m4v', kind: 'video' },
+  'video/webm': { ext: '.webm', kind: 'video' },
+  'video/quicktime': { ext: '.mov', kind: 'video' },
+  'video/ogg': { ext: '.ogv', kind: 'video' },
+};
+
+const UPLOAD_EXT_TO_KIND: Record<string, 'image' | 'video'> = {
+  '.jpg': 'image',
+  '.jpeg': 'image',
+  '.png': 'image',
+  '.webp': 'image',
+  '.gif': 'image',
+  '.mp4': 'video',
+  '.m4v': 'video',
+  '.webm': 'video',
+  '.mov': 'video',
+  '.ogv': 'video',
+};
+
+app.post(
+  '/api/admin/upload-media',
+  requireAdminAuth,
+  express.raw({ type: ['image/*', 'video/*', 'application/octet-stream'], limit: '150mb' }),
+  async (req: Request, res: Response) => {
+    const body = req.body;
+    if (!Buffer.isBuffer(body) || body.length === 0) {
+      res.status(400).json({ error: 'No file data received.' });
+      return;
+    }
+
+    const contentType = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    const rawHeaderName = typeof req.headers['x-file-name'] === 'string' ? req.headers['x-file-name'] : 'media';
+    let decodedName = 'media';
+    try {
+      decodedName = decodeURIComponent(rawHeaderName);
+    } catch {
+      decodedName = rawHeaderName;
+    }
+
+    const rawExt = path.extname(decodedName).toLowerCase();
+    const byMime = UPLOAD_MIME_TO_EXT[contentType];
+    const ext = byMime?.ext || (UPLOAD_EXT_TO_KIND[rawExt] ? rawExt : '');
+    const kind = byMime?.kind || UPLOAD_EXT_TO_KIND[rawExt];
+
+    if (!ext || !kind) {
+      res.status(400).json({
+        error: 'Unsupported media format. Upload JPG, PNG, WebP, GIF images or MP4, WebM, MOV videos.',
+      });
+      return;
+    }
+
+    const baseName = path
+      .basename(decodedName, path.extname(decodedName))
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'media';
+
+    const filename = `${baseName}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}${ext}`;
+    const targetPath = path.join(UPLOADS_DIR, filename);
+
+    try {
+      await fs.promises.writeFile(targetPath, body);
+      res.status(201).json({
+        url: `/uploads/${filename}`,
+        kind,
+        mimeType: contentType || (kind === 'video' ? 'video/mp4' : 'image/jpeg'),
+        size: body.length,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to save uploaded media file.' });
+    }
+  }
+);
+
+// Public allowlisted video metadata & thumbnail resolver (YouTube & Vimeo oEmbed only)
+app.get('/api/video-metadata', async (req: Request, res: Response) => {
+  const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+  if (!rawUrl) {
+    res.status(400).json({ error: 'Missing video url parameter.' });
+    return;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);
+  } catch {
+    res.status(400).json({ error: 'Invalid video URL.' });
+    return;
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  const segments = parsed.pathname.split('/').filter(Boolean);
+
+  // YouTube
+  if (
+    host === 'youtu.be' ||
+    host === 'youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'music.youtube.com' ||
+    host === 'youtube-nocookie.com'
+  ) {
+    let ytId: string | null = null;
+    if (host === 'youtu.be') {
+      ytId = segments[0] || null;
+    } else if (segments[0] === 'watch' || parsed.pathname === '/watch') {
+      ytId = parsed.searchParams.get('v');
+    } else if (['embed', 'shorts', 'live', 'v'].includes(segments[0] || '')) {
+      ytId = segments[1] || null;
+    } else {
+      ytId = parsed.searchParams.get('v');
+    }
+
+    if (!ytId || !/^[a-zA-Z0-9_-]{6,20}$/.test(ytId)) {
+      res.status(400).json({ error: 'Could not find a valid YouTube video ID in that link.' });
+      return;
+    }
+
+    const watchUrl = `https://www.youtube.com/watch?v=${ytId}`;
+    let title = '';
+    let thumbnailUrl = `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
+
+    try {
+      const oembedRes = await fetch(
+        `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`,
+        { signal: AbortSignal.timeout(3500) }
+      );
+      if (oembedRes.ok) {
+        const meta = (await oembedRes.json()) as { title?: string; thumbnail_url?: string };
+        if (meta.title) title = meta.title;
+        if (meta.thumbnail_url) thumbnailUrl = meta.thumbnail_url;
+      }
+    } catch {
+      // Keep fallback thumbnailUrl
+    }
+
+    // Prefer crisp HD thumbnail if available
+    for (const variant of ['maxresdefault.jpg', 'sddefault.jpg']) {
+      try {
+        const head = await fetch(`https://i.ytimg.com/vi/${ytId}/${variant}`, {
+          method: 'HEAD',
+          signal: AbortSignal.timeout(1800),
+        });
+        if (head.ok) {
+          thumbnailUrl = `https://i.ytimg.com/vi/${ytId}/${variant}`;
+          break;
+        }
+      } catch {
+        // Try next resolution
+      }
+    }
+
+    res.json({
+      provider: 'youtube',
+      videoId: ytId,
+      title,
+      thumbnailUrl,
+      embedUrl: `https://www.youtube.com/embed/${ytId}`,
+    });
+    return;
+  }
+
+  // Vimeo
+  if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+    const vimeoId =
+      host === 'player.vimeo.com' && segments[0] === 'video'
+        ? segments[1]
+        : [...segments].reverse().find((seg) => /^\d{5,15}$/.test(seg));
+
+    if (!vimeoId || !/^\d{5,15}$/.test(vimeoId)) {
+      res.status(400).json({ error: 'Could not find a valid Vimeo video ID in that link.' });
+      return;
+    }
+
+    const canonicalVimeo = `https://vimeo.com/${vimeoId}`;
+    let title = '';
+    let thumbnailUrl = '';
+
+    try {
+      const oembedRes = await fetch(
+        `https://vimeo.com/api/oembed.json?url=${encodeURIComponent(canonicalVimeo)}`,
+        { signal: AbortSignal.timeout(3500) }
+      );
+      if (oembedRes.ok) {
+        const meta = (await oembedRes.json()) as { title?: string; thumbnail_url?: string };
+        if (meta.title) title = meta.title;
+        if (meta.thumbnail_url) thumbnailUrl = meta.thumbnail_url;
+      }
+    } catch {
+      // Ignore oEmbed failure
+    }
+
+    res.json({
+      provider: 'vimeo',
+      videoId: vimeoId,
+      title,
+      thumbnailUrl,
+      embedUrl: `https://player.vimeo.com/video/${vimeoId}`,
+    });
+    return;
+  }
+
+  res.status(400).json({ error: 'Automatic thumbnail fetch supports YouTube and Vimeo links.' });
 });
 
 async function startServer() {
