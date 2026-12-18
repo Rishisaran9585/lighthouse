@@ -7,5 +7,6 @@ coverage/
 .env*
 !.env.example
 .lighthouse-analytics.json
+.lighthouse-cms.json
 uploads/*
 !uploads/.gitkeep

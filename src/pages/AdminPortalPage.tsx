@@ -141,7 +141,9 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     saveBibleStudy,
     deleteBibleStudy,
     saveDailyVerse,
+    deleteDailyVerse,
     savePrayer,
+    deletePrayer,
     saveVideo,
     deleteVideo,
     moderateComment,
@@ -1114,6 +1116,25 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
 
         {/* Main CMS Content */}
         <main className="lg:col-span-9 space-y-6">
+          {!isFirebaseAdmin && (
+            <div className="rounded-2xl border border-[#B69A62]/65 bg-[#E9E0CE]/55 px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5 text-xs text-[#163B59]">
+                <p className="font-semibold">Passcode Session Active</p>
+                <p className="text-[#45637A]">
+                  Edits and deletions persist across refreshes here. Connect Owner Firestore to sync permanently to your Firebase database.
+                </p>
+                {authError && <p className="text-red-700 font-medium pt-1">{authError}</p>}
+              </div>
+              <button
+                type="button"
+                onClick={handleGoogleOwnerLogin}
+                className="shrink-0 px-4 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.14em] font-semibold hover:bg-[#1E4D73]"
+              >
+                Connect Owner Firestore
+              </button>
+            </div>
+          )}
+
           {/* OVERVIEW */}
           {activeTab === 'dashboard' && (
             <div className="space-y-6">
@@ -1514,9 +1535,13 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              void deleteArticle(art.id);
-                              showToast('Article deleted.');
+                            onClick={async () => {
+                              try {
+                                await deleteArticle(art.id);
+                                showToast('Article deleted.');
+                              } catch (err: unknown) {
+                                showToast(err instanceof Error ? err.message : 'Unable to delete article.');
+                              }
                             }}
                             className="p-2 rounded-full border border-red-200 text-red-700 hover:bg-red-50"
                             aria-label={`Delete ${art.title}`}
@@ -1760,14 +1785,34 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
               </form>
 
               <div className="pt-4 border-t border-[#EDE4D3] space-y-3">
-                <h3 className="font-serif text-xl">Saved Daily Verses</h3>
+                <h3 className="font-serif text-xl">Saved Daily Verses ({dailyVerses.length})</h3>
                 {dailyVerses.map((v) => (
-                  <div key={v.id} className="p-4 rounded-lg bg-[#FBF9F4] border border-[#DFD2BA] text-sm">
-                    <div className="flex justify-between text-xs text-[#7A6238] mb-1">
-                      <span className="font-semibold text-[#163B59]">{v.reference}</span>
-                      <span>{v.scheduledDate}{v.isToday ? ' · Active Today' : ''}</span>
+                  <div
+                    key={v.id}
+                    className="p-4 rounded-lg bg-[#FBF9F4] border border-[#DFD2BA] text-sm flex items-start justify-between gap-4"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap justify-between gap-2 text-xs text-[#7A6238] mb-1">
+                        <span className="font-semibold text-[#163B59]">{v.reference}</span>
+                        <span>{v.scheduledDate}{v.isToday ? ' · Active Today' : ''}</span>
+                      </div>
+                      <p className="font-serif italic text-lg">“{v.text}”</p>
                     </div>
-                    <p className="font-serif italic text-lg">“{v.text}”</p>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await deleteDailyVerse(v.id);
+                          showToast('Daily verse deleted.');
+                        } catch (err: unknown) {
+                          showToast(err instanceof Error ? err.message : 'Unable to delete verse.');
+                        }
+                      }}
+                      className="p-2 rounded-full border border-red-200 text-red-700 hover:bg-red-50 shrink-0"
+                      aria-label={`Delete ${v.reference}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 ))}
               </div>
@@ -2075,9 +2120,13 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          void deleteVideo(v.id);
-                          showToast('Video removed.');
+                        onClick={async () => {
+                          try {
+                            await deleteVideo(v.id);
+                            showToast('Video removed.');
+                          } catch (err: unknown) {
+                            showToast(err instanceof Error ? err.message : 'Unable to delete video.');
+                          }
                         }}
                         className="p-2 rounded-full border border-red-200 text-red-700 hover:bg-red-50"
                         aria-label={`Delete ${v.title}`}
@@ -2231,6 +2280,40 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                   Publish Prayer
                 </button>
               </form>
+
+              <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-3">
+                <h3 className="font-serif text-xl font-normal">Saved Prayers ({prayers.length})</h3>
+                <div className="space-y-2.5">
+                  {prayers.map((p) => (
+                    <div
+                      key={p.id}
+                      className="p-4 rounded-lg bg-[#FBF9F4] border border-[#DFD2BA] flex items-start justify-between gap-4"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="font-serif text-lg text-[#163B59]">{p.title}</p>
+                        <p className="text-xs text-[#7A6238]">
+                          {p.category}{p.scriptureRef ? ` · ${p.scriptureRef}` : ''}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await deletePrayer(p.id);
+                            showToast('Prayer deleted.');
+                          } catch (err: unknown) {
+                            showToast(err instanceof Error ? err.message : 'Unable to delete prayer.');
+                          }
+                        }}
+                        className="p-2 rounded-full border border-red-200 text-red-700 hover:bg-red-50 shrink-0"
+                        aria-label={`Delete ${p.title}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
 

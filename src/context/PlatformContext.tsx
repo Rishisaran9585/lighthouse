@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { User, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import {
   collection,
@@ -51,6 +51,44 @@ export interface ContactSubmission {
   createdAt: string;
 }
 
+interface DeletedIdsMap {
+  articles: string[];
+  bibleStudies: string[];
+  dailyVerses: string[];
+  prayers: string[];
+  videos: string[];
+  media: string[];
+  questions: string[];
+}
+
+const EMPTY_DELETED_IDS: DeletedIdsMap = {
+  articles: [],
+  bibleStudies: [],
+  dailyVerses: [],
+  prayers: [],
+  videos: [],
+  media: [],
+  questions: [],
+};
+
+interface PersistedCmsState {
+  initialized?: boolean;
+  updatedAt?: string;
+  deletedIds?: Partial<DeletedIdsMap>;
+  articles?: ArticleRecord[];
+  categories?: CategoryRecord[];
+  bibleStudies?: BibleBookStudy[];
+  dailyVerses?: DailyVerseRecord[];
+  prayers?: PrayerRecord[];
+  videos?: VideoRecord[];
+  communities?: CommunityRecord[];
+  questions?: QuestionRecord[];
+  media?: MediaRecord[];
+  settings?: SiteSettingsRecord;
+}
+
+const LOCAL_CMS_CACHE_KEY = 'lh_cms_state_v1';
+
 interface PlatformContextValue {
   authReady: boolean;
   user: User | null;
@@ -96,7 +134,9 @@ interface PlatformContextValue {
   saveBibleStudy: (study: BibleBookStudy) => Promise<void>;
   deleteBibleStudy: (studyId: string) => Promise<void>;
   saveDailyVerse: (verse: DailyVerseRecord) => Promise<void>;
+  deleteDailyVerse: (verseId: string) => Promise<void>;
   savePrayer: (prayer: PrayerRecord) => Promise<void>;
+  deletePrayer: (prayerId: string) => Promise<void>;
   saveVideo: (video: VideoRecord) => Promise<void>;
   deleteVideo: (videoId: string) => Promise<void>;
   moderateComment: (commentId: string, status: 'approved' | 'rejected') => Promise<void>;
@@ -107,6 +147,64 @@ interface PlatformContextValue {
 }
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
+
+function readLocalCmsCache(): PersistedCmsState | null {
+  try {
+    const raw = localStorage.getItem(LOCAL_CMS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PersistedCmsState;
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalCmsCache(state: PersistedCmsState): void {
+  try {
+    localStorage.setItem(LOCAL_CMS_CACHE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function normalizeDeletedIds(raw?: Partial<DeletedIdsMap>): DeletedIdsMap {
+  return {
+    articles: Array.isArray(raw?.articles) ? raw.articles : [],
+    bibleStudies: Array.isArray(raw?.bibleStudies) ? raw.bibleStudies : [],
+    dailyVerses: Array.isArray(raw?.dailyVerses) ? raw.dailyVerses : [],
+    prayers: Array.isArray(raw?.prayers) ? raw.prayers : [],
+    videos: Array.isArray(raw?.videos) ? raw.videos : [],
+    media: Array.isArray(raw?.media) ? raw.media : [],
+    questions: Array.isArray(raw?.questions) ? raw.questions : [],
+  };
+}
+
+function mergeWithPasscodeOverlay<T extends { id: string }>(
+  primaryList: T[],
+  overlayList: T[] | undefined,
+  deletedIds: string[],
+  useOverlayList: boolean
+): T[] {
+  const deletedSet = new Set(deletedIds);
+  if (useOverlayList && overlayList) {
+    return overlayList.filter((item) => !deletedSet.has(item.id));
+  }
+  if (!overlayList || overlayList.length === 0) {
+    return primaryList.filter((item) => !deletedSet.has(item.id));
+  }
+  // Keep any passcode-added/edited items while filtering out deleted IDs
+  const overlayById = new Map(overlayList.map((item) => [item.id, item]));
+  const merged = primaryList
+    .filter((item) => !deletedSet.has(item.id))
+    .map((item) => overlayById.get(item.id) || item);
+  const existingIds = new Set(merged.map((item) => item.id));
+  for (const item of overlayList) {
+    if (!existingIds.has(item.id) && !deletedSet.has(item.id)) {
+      merged.unshift(item);
+    }
+  }
+  return merged;
+}
 
 export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
@@ -147,6 +245,36 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const [loadingData, setLoadingData] = useState(true);
   const [firestoreSeeded, setFirestoreSeeded] = useState(false);
 
+  const liveRef = useRef({
+    articles: ORIGINAL_ARTICLES,
+    categories: INITIAL_CATEGORIES,
+    bibleStudies: BIBLE_STUDY_BOOKS,
+    dailyVerses: INITIAL_DAILY_VERSES,
+    prayers: INITIAL_PRAYERS,
+    videos: INITIAL_VIDEOS,
+    communities: INITIAL_COMMUNITIES,
+    questions: INITIAL_QUESTIONS,
+    media: INITIAL_MEDIA,
+    settings: INITIAL_SETTINGS,
+    deletedIds: { ...EMPTY_DELETED_IDS },
+    firestoreSeeded: false,
+  });
+
+  liveRef.current = {
+    ...liveRef.current,
+    articles,
+    categories,
+    bibleStudies,
+    dailyVerses,
+    prayers,
+    videos,
+    communities,
+    questions,
+    media,
+    settings,
+    firestoreSeeded,
+  };
+
   const [savedArticleIds, setSavedArticleIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem('lh_saved_articles');
@@ -179,9 +307,124 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   );
   const isAdminSession = isFirebaseAdmin || Boolean(adminToken);
 
+  const persistCmsSnapshot = useCallback(
+    async (partial: Partial<PersistedCmsState>) => {
+      const nextDeleted = partial.deletedIds
+        ? normalizeDeletedIds(partial.deletedIds)
+        : liveRef.current.deletedIds;
+      liveRef.current.deletedIds = nextDeleted;
+
+      const snapshot: PersistedCmsState = {
+        initialized: true,
+        updatedAt: new Date().toISOString(),
+        deletedIds: nextDeleted,
+        articles: partial.articles ?? liveRef.current.articles,
+        categories: partial.categories ?? liveRef.current.categories,
+        bibleStudies: partial.bibleStudies ?? liveRef.current.bibleStudies,
+        dailyVerses: partial.dailyVerses ?? liveRef.current.dailyVerses,
+        prayers: partial.prayers ?? liveRef.current.prayers,
+        videos: partial.videos ?? liveRef.current.videos,
+        communities: partial.communities ?? liveRef.current.communities,
+        questions: partial.questions ?? liveRef.current.questions,
+        media: partial.media ?? liveRef.current.media,
+        settings: partial.settings ?? liveRef.current.settings,
+      };
+      writeLocalCmsCache(snapshot);
+      if (adminToken) {
+        try {
+          await fetch('/api/admin/cms-state', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminToken}`,
+            },
+            body: JSON.stringify({ state: snapshot }),
+          });
+        } catch {
+          // Local cache remains intact if offline
+        }
+      }
+    },
+    [adminToken]
+  );
+
+  const syncSnapshotToFirestore = useCallback(
+    async (snapshot: {
+      articles: ArticleRecord[];
+      categories: CategoryRecord[];
+      bibleStudies: BibleBookStudy[];
+      dailyVerses: DailyVerseRecord[];
+      prayers: PrayerRecord[];
+      videos: VideoRecord[];
+      communities: CommunityRecord[];
+      questions: QuestionRecord[];
+      media: MediaRecord[];
+      settings: SiteSettingsRecord;
+      deletedIds?: DeletedIdsMap;
+    }) => {
+      const deleted = snapshot.deletedIds || EMPTY_DELETED_IDS;
+      await Promise.all([
+        ...snapshot.articles.map((art) => {
+          const { id, ...rest } = art;
+          return setDoc(doc(db, 'articles', id), rest);
+        }),
+        ...deleted.articles.map((id) => deleteDoc(doc(db, 'articles', id)).catch(() => undefined)),
+        ...snapshot.categories.map((cat) => {
+          const { id, ...rest } = cat;
+          return setDoc(doc(db, 'categories', id), rest);
+        }),
+        ...snapshot.bibleStudies.map((study) => {
+          const { id, ...rest } = study;
+          return setDoc(doc(db, 'bibleStudies', id), rest);
+        }),
+        ...deleted.bibleStudies.map((id) => deleteDoc(doc(db, 'bibleStudies', id)).catch(() => undefined)),
+        ...snapshot.dailyVerses.map((v) => {
+          const { id, ...rest } = v;
+          return setDoc(doc(db, 'dailyVerses', id), rest);
+        }),
+        ...deleted.dailyVerses.map((id) => deleteDoc(doc(db, 'dailyVerses', id)).catch(() => undefined)),
+        ...snapshot.prayers.map((p) => {
+          const { id, ...rest } = p;
+          return setDoc(doc(db, 'prayers', id), rest);
+        }),
+        ...deleted.prayers.map((id) => deleteDoc(doc(db, 'prayers', id)).catch(() => undefined)),
+        ...snapshot.videos.map((v) => {
+          const { id, ...rest } = v;
+          return setDoc(doc(db, 'videos', id), rest);
+        }),
+        ...deleted.videos.map((id) => deleteDoc(doc(db, 'videos', id)).catch(() => undefined)),
+        ...snapshot.communities.map((c) => {
+          const { id, ...rest } = c;
+          return setDoc(doc(db, 'communities', id), rest);
+        }),
+        ...snapshot.questions.map((qItem) => {
+          const { id, ...rest } = qItem;
+          return setDoc(doc(db, 'questions', id), rest);
+        }),
+        ...deleted.questions.map((id) => deleteDoc(doc(db, 'questions', id)).catch(() => undefined)),
+        ...snapshot.media.map((m) => {
+          const { id, ...rest } = m;
+          return setDoc(doc(db, 'media', id), rest);
+        }),
+        ...deleted.media.map((id) => deleteDoc(doc(db, 'media', id)).catch(() => undefined)),
+        setDoc(doc(db, 'settings', 'site'), snapshot.settings),
+      ]);
+      liveRef.current.deletedIds = { ...EMPTY_DELETED_IDS };
+      liveRef.current.firestoreSeeded = true;
+      setFirestoreSeeded(true);
+      await persistCmsSnapshot({ ...snapshot, deletedIds: { ...EMPTY_DELETED_IDS } });
+    },
+    [persistCmsSnapshot]
+  );
+
   const loadCollections = useCallback(async (firebaseAdminActive: boolean) => {
     setLoadingData(true);
     try {
+      const serverCmsPromise = fetch('/api/cms-state')
+        .then(async (r) => (r.ok ? ((await r.json()) as { state?: PersistedCmsState | null }) : { state: null }))
+        .then((d) => d.state || null)
+        .catch(() => null);
+
       const articlesQuery = firebaseAdminActive
         ? query(collection(db, 'articles'), limit(100))
         : query(collection(db, 'articles'), where('status', '==', 'published'), limit(100));
@@ -199,6 +442,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         : query(collection(db, 'comments'), where('status', '==', 'approved'), limit(100));
 
       const [
+        serverCms,
         artSnap,
         catSnap,
         studySnap,
@@ -211,6 +455,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         mediaSnap,
         settingsSnap,
       ] = await Promise.all([
+        serverCmsPromise,
         getDocs(articlesQuery),
         getDocs(query(collection(db, 'categories'), limit(25))),
         getDocs(query(collection(db, 'bibleStudies'), limit(60))),
@@ -224,57 +469,116 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         getDocs(query(collection(db, 'settings'), limit(5))),
       ]);
 
-      if (!artSnap.empty) {
+      const fallbackCms = serverCms || readLocalCmsCache();
+      const deleted = normalizeDeletedIds(fallbackCms?.deletedIds);
+      liveRef.current.deletedIds = deleted;
+      const hasPasscodeOverlay = Boolean(fallbackCms?.initialized);
+
+      const hasSettingsDoc = !settingsSnap.empty;
+      const hasFirestoreArchive =
+        hasSettingsDoc ||
+        !artSnap.empty ||
+        !vidSnap.empty ||
+        !studySnap.empty ||
+        !verseSnap.empty ||
+        !prayerSnap.empty ||
+        !mediaSnap.empty;
+
+      if (hasFirestoreArchive) {
         setFirestoreSeeded(true);
-        const list = artSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ArticleRecord, 'id'>) }));
-        list.sort((a, b) => b.publishedDate.localeCompare(a.publishedDate));
-        setArticles(list);
+        liveRef.current.firestoreSeeded = true;
+
+        const baseArticles = !artSnap.empty
+          ? artSnap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<ArticleRecord, 'id'>) }))
+              .sort((a, b) => b.publishedDate.localeCompare(a.publishedDate))
+          : hasSettingsDoc
+            ? []
+            : ORIGINAL_ARTICLES;
+        setArticles(
+          mergeWithPasscodeOverlay(baseArticles, fallbackCms?.articles, deleted.articles, false).sort((a, b) =>
+            b.publishedDate.localeCompare(a.publishedDate)
+          )
+        );
+
+        const baseCats = !catSnap.empty
+          ? catSnap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<CategoryRecord, 'id'>) }))
+              .sort((a, b) => a.order - b.order)
+          : INITIAL_CATEGORIES;
+        setCategories(mergeWithPasscodeOverlay(baseCats, fallbackCms?.categories, [], false));
+
+        const baseStudies = !studySnap.empty
+          ? studySnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<BibleBookStudy, 'id'>) }))
+          : hasSettingsDoc
+            ? []
+            : BIBLE_STUDY_BOOKS;
+        setBibleStudies(mergeWithPasscodeOverlay(baseStudies, fallbackCms?.bibleStudies, deleted.bibleStudies, false));
+
+        const baseVerses = !verseSnap.empty
+          ? verseSnap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<DailyVerseRecord, 'id'>) }))
+              .sort((a, b) => b.scheduledDate.localeCompare(a.scheduledDate))
+          : hasSettingsDoc
+            ? []
+            : INITIAL_DAILY_VERSES;
+        setDailyVerses(mergeWithPasscodeOverlay(baseVerses, fallbackCms?.dailyVerses, deleted.dailyVerses, false));
+
+        const basePrayers = !prayerSnap.empty
+          ? prayerSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PrayerRecord, 'id'>) }))
+          : hasSettingsDoc
+            ? []
+            : INITIAL_PRAYERS;
+        setPrayers(mergeWithPasscodeOverlay(basePrayers, fallbackCms?.prayers, deleted.prayers, false));
+
+        const baseVideos = !vidSnap.empty
+          ? vidSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VideoRecord, 'id'>) }))
+          : hasSettingsDoc
+            ? []
+            : INITIAL_VIDEOS;
+        setVideos(mergeWithPasscodeOverlay(baseVideos, fallbackCms?.videos, deleted.videos, false));
+
+        const baseComms = !commSnap.empty
+          ? commSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CommunityRecord, 'id'>) }))
+          : INITIAL_COMMUNITIES;
+        setCommunities(mergeWithPasscodeOverlay(baseComms, fallbackCms?.communities, [], false));
+
+        const baseQs = !qSnap.empty
+          ? qSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<QuestionRecord, 'id'>) }))
+          : hasSettingsDoc
+            ? []
+            : INITIAL_QUESTIONS;
+        setQuestions(mergeWithPasscodeOverlay(baseQs, fallbackCms?.questions, deleted.questions, false));
+
+        if (!cSnap.empty) {
+          setComments(cSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CommentRecord, 'id'>) })));
+        }
+
+        const baseMedia = !mediaSnap.empty
+          ? mediaSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MediaRecord, 'id'>) }))
+          : hasSettingsDoc
+            ? []
+            : INITIAL_MEDIA;
+        setMedia(mergeWithPasscodeOverlay(baseMedia, fallbackCms?.media, deleted.media, false));
+
+        if (hasSettingsDoc) {
+          setSettings(fallbackCms?.settings ?? (settingsSnap.docs[0].data() as SiteSettingsRecord));
+        } else if (fallbackCms?.settings) {
+          setSettings(fallbackCms.settings);
+        }
       } else {
-        setArticles(ORIGINAL_ARTICLES);
-      }
-
-      if (!catSnap.empty) {
-        const cats = catSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CategoryRecord, 'id'>) }));
-        cats.sort((a, b) => a.order - b.order);
-        setCategories(cats);
-      }
-
-      if (!studySnap.empty) {
-        setBibleStudies(studySnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<BibleBookStudy, 'id'>) })));
-      }
-
-      if (!verseSnap.empty) {
-        const vs = verseSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DailyVerseRecord, 'id'>) }));
-        vs.sort((a, b) => b.scheduledDate.localeCompare(a.scheduledDate));
-        setDailyVerses(vs);
-      }
-
-      if (!prayerSnap.empty) {
-        setPrayers(prayerSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PrayerRecord, 'id'>) })));
-      }
-
-      if (!vidSnap.empty) {
-        setVideos(vidSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VideoRecord, 'id'>) })));
-      }
-
-      if (!commSnap.empty) {
-        setCommunities(commSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CommunityRecord, 'id'>) })));
-      }
-
-      if (!qSnap.empty) {
-        setQuestions(qSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<QuestionRecord, 'id'>) })));
-      }
-
-      if (!cSnap.empty) {
-        setComments(cSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CommentRecord, 'id'>) })));
-      }
-
-      if (!mediaSnap.empty) {
-        setMedia(mediaSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MediaRecord, 'id'>) })));
-      }
-
-      if (!settingsSnap.empty) {
-        setSettings(settingsSnap.docs[0].data() as SiteSettingsRecord);
+        setFirestoreSeeded(false);
+        liveRef.current.firestoreSeeded = false;
+        setArticles(mergeWithPasscodeOverlay(ORIGINAL_ARTICLES, fallbackCms?.articles, deleted.articles, hasPasscodeOverlay));
+        setCategories(mergeWithPasscodeOverlay(INITIAL_CATEGORIES, fallbackCms?.categories, [], hasPasscodeOverlay));
+        setBibleStudies(mergeWithPasscodeOverlay(BIBLE_STUDY_BOOKS, fallbackCms?.bibleStudies, deleted.bibleStudies, hasPasscodeOverlay));
+        setDailyVerses(mergeWithPasscodeOverlay(INITIAL_DAILY_VERSES, fallbackCms?.dailyVerses, deleted.dailyVerses, hasPasscodeOverlay));
+        setPrayers(mergeWithPasscodeOverlay(INITIAL_PRAYERS, fallbackCms?.prayers, deleted.prayers, hasPasscodeOverlay));
+        setVideos(mergeWithPasscodeOverlay(INITIAL_VIDEOS, fallbackCms?.videos, deleted.videos, hasPasscodeOverlay));
+        setCommunities(mergeWithPasscodeOverlay(INITIAL_COMMUNITIES, fallbackCms?.communities, [], hasPasscodeOverlay));
+        setQuestions(mergeWithPasscodeOverlay(INITIAL_QUESTIONS, fallbackCms?.questions, deleted.questions, hasPasscodeOverlay));
+        setMedia(mergeWithPasscodeOverlay(INITIAL_MEDIA, fallbackCms?.media, deleted.media, hasPasscodeOverlay));
+        setSettings(fallbackCms?.settings ?? INITIAL_SETTINGS);
       }
 
       if (firebaseAdminActive) {
@@ -284,7 +588,21 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         );
       }
     } catch (error) {
-      console.warn('Using initial editorial archive:', error);
+      console.warn('Using fallback editorial archive:', error);
+      const fallbackCms = readLocalCmsCache();
+      if (fallbackCms?.initialized) {
+        const deleted = normalizeDeletedIds(fallbackCms.deletedIds);
+        setArticles((fallbackCms.articles ?? ORIGINAL_ARTICLES).filter((a) => !deleted.articles.includes(a.id)));
+        setCategories(fallbackCms.categories ?? INITIAL_CATEGORIES);
+        setBibleStudies((fallbackCms.bibleStudies ?? BIBLE_STUDY_BOOKS).filter((b) => !deleted.bibleStudies.includes(b.id)));
+        setDailyVerses((fallbackCms.dailyVerses ?? INITIAL_DAILY_VERSES).filter((v) => !deleted.dailyVerses.includes(v.id)));
+        setPrayers((fallbackCms.prayers ?? INITIAL_PRAYERS).filter((p) => !deleted.prayers.includes(p.id)));
+        setVideos((fallbackCms.videos ?? INITIAL_VIDEOS).filter((v) => !deleted.videos.includes(v.id)));
+        setCommunities(fallbackCms.communities ?? INITIAL_COMMUNITIES);
+        setQuestions((fallbackCms.questions ?? INITIAL_QUESTIONS).filter((qItem) => !deleted.questions.includes(qItem.id)));
+        setMedia((fallbackCms.media ?? INITIAL_MEDIA).filter((m) => !deleted.media.includes(m.id)));
+        setSettings(fallbackCms.settings ?? INITIAL_SETTINGS);
+      }
     } finally {
       setLoadingData(false);
     }
@@ -450,49 +768,22 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
 
   const seedArchiveToFirestore = async () => {
     if (!isFirebaseAdmin) {
-      throw new Error('Sign in with Google Admin account to sync Firestore database.');
+      throw new Error('Sign in with Google Owner account to sync Firestore database.');
     }
     try {
-      await Promise.all([
-        ...ORIGINAL_ARTICLES.map((art) => {
-          const { id, ...rest } = art;
-          return setDoc(doc(db, 'articles', id), rest);
-        }),
-        ...INITIAL_CATEGORIES.map((cat) => {
-          const { id, ...rest } = cat;
-          return setDoc(doc(db, 'categories', id), rest);
-        }),
-        ...BIBLE_STUDY_BOOKS.map((study) => {
-          const { id, ...rest } = study;
-          return setDoc(doc(db, 'bibleStudies', id), rest);
-        }),
-        ...INITIAL_DAILY_VERSES.map((v) => {
-          const { id, ...rest } = v;
-          return setDoc(doc(db, 'dailyVerses', id), rest);
-        }),
-        ...INITIAL_PRAYERS.map((p) => {
-          const { id, ...rest } = p;
-          return setDoc(doc(db, 'prayers', id), rest);
-        }),
-        ...INITIAL_VIDEOS.map((v) => {
-          const { id, ...rest } = v;
-          return setDoc(doc(db, 'videos', id), rest);
-        }),
-        ...INITIAL_COMMUNITIES.map((c) => {
-          const { id, ...rest } = c;
-          return setDoc(doc(db, 'communities', id), rest);
-        }),
-        ...INITIAL_QUESTIONS.map((q) => {
-          const { id, ...rest } = q;
-          return setDoc(doc(db, 'questions', id), rest);
-        }),
-        ...INITIAL_MEDIA.map((m) => {
-          const { id, ...rest } = m;
-          return setDoc(doc(db, 'media', id), rest);
-        }),
-        setDoc(doc(db, 'settings', 'site'), INITIAL_SETTINGS),
-      ]);
-      setFirestoreSeeded(true);
+      await syncSnapshotToFirestore({
+        articles: liveRef.current.articles,
+        categories: liveRef.current.categories,
+        bibleStudies: liveRef.current.bibleStudies,
+        dailyVerses: liveRef.current.dailyVerses,
+        prayers: liveRef.current.prayers,
+        videos: liveRef.current.videos,
+        communities: liveRef.current.communities,
+        questions: liveRef.current.questions,
+        media: liveRef.current.media,
+        settings: liveRef.current.settings,
+        deletedIds: liveRef.current.deletedIds,
+      });
       await refreshAllData();
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'articles/seed');
@@ -506,19 +797,26 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       id: cleanId,
       updatedAt: new Date().toISOString(),
     };
-    setArticles((prev) => {
-      const idx = prev.findIndex((a) => a.id === cleanId);
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = nextArticle;
-        return copy;
-      }
-      return [nextArticle, ...prev];
-    });
+    const prev = liveRef.current.articles;
+    const idx = prev.findIndex((a) => a.id === cleanId);
+    const nextList = idx >= 0 ? prev.map((a, i) => (i === idx ? nextArticle : a)) : [nextArticle, ...prev];
+    const nextDeleted = {
+      ...liveRef.current.deletedIds,
+      articles: liveRef.current.deletedIds.articles.filter((id) => id !== cleanId),
+    };
+    liveRef.current.articles = nextList;
+    setArticles(nextList);
+
+    await persistCmsSnapshot({ articles: nextList, deletedIds: nextDeleted });
+
     if (isFirebaseAdmin) {
-      const { id: _ignored, ...docPayload } = nextArticle;
       try {
-        await setDoc(doc(db, 'articles', cleanId), docPayload);
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, articles: nextList, deletedIds: nextDeleted });
+        } else {
+          const { id: _ignored, ...docPayload } = nextArticle;
+          await setDoc(doc(db, 'articles', cleanId), docPayload);
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `articles/${cleanId}`);
       }
@@ -526,31 +824,55 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteArticle = async (articleId: string) => {
-    setArticles((prev) => prev.filter((a) => a.id !== articleId));
+    const nextList = liveRef.current.articles.filter((a) => a.id !== articleId);
+    const nextDeleted = {
+      ...liveRef.current.deletedIds,
+      articles: Array.from(new Set([...liveRef.current.deletedIds.articles, articleId])),
+    };
+    liveRef.current.articles = nextList;
+    setArticles(nextList);
+
     if (isFirebaseAdmin) {
       try {
-        await deleteDoc(doc(db, 'articles', articleId));
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, articles: nextList, deletedIds: nextDeleted });
+        } else {
+          await deleteDoc(doc(db, 'articles', articleId));
+          await persistCmsSnapshot({
+            articles: nextList,
+            deletedIds: {
+              ...nextDeleted,
+              articles: nextDeleted.articles.filter((id) => id !== articleId),
+            },
+          });
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `articles/${articleId}`);
       }
+    } else {
+      await persistCmsSnapshot({ articles: nextList, deletedIds: nextDeleted });
     }
   };
 
   const saveCategory = async (cat: CategoryRecord) => {
     const cleanId = cat.id.replace(/[^a-zA-Z0-9_-]/g, '-');
-    setCategories((prev) => {
-      const idx = prev.findIndex((c) => c.id === cleanId);
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = cat;
-        return copy;
-      }
-      return [...prev, cat];
-    });
+    const cleanCat = { ...cat, id: cleanId };
+    const prev = liveRef.current.categories;
+    const idx = prev.findIndex((c) => c.id === cleanId);
+    const nextList = idx >= 0 ? prev.map((c, i) => (i === idx ? cleanCat : c)) : [...prev, cleanCat];
+    liveRef.current.categories = nextList;
+    setCategories(nextList);
+
+    await persistCmsSnapshot({ categories: nextList });
+
     if (isFirebaseAdmin) {
-      const { id: _ignored, ...docPayload } = cat;
       try {
-        await setDoc(doc(db, 'categories', cleanId), docPayload);
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, categories: nextList });
+        } else {
+          const { id: _ignored, ...docPayload } = cleanCat;
+          await setDoc(doc(db, 'categories', cleanId), docPayload);
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `categories/${cleanId}`);
       }
@@ -560,19 +882,26 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const saveBibleStudy = async (study: BibleBookStudy) => {
     const cleanId = study.id.replace(/[^a-zA-Z0-9_-]/g, '-');
     const cleanStudy: BibleBookStudy = { ...study, id: cleanId };
-    setBibleStudies((prev) => {
-      const idx = prev.findIndex((b) => b.id === cleanId);
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = cleanStudy;
-        return copy;
-      }
-      return [cleanStudy, ...prev];
-    });
+    const prev = liveRef.current.bibleStudies;
+    const idx = prev.findIndex((b) => b.id === cleanId);
+    const nextList = idx >= 0 ? prev.map((b, i) => (i === idx ? cleanStudy : b)) : [cleanStudy, ...prev];
+    const nextDeleted = {
+      ...liveRef.current.deletedIds,
+      bibleStudies: liveRef.current.deletedIds.bibleStudies.filter((id) => id !== cleanId),
+    };
+    liveRef.current.bibleStudies = nextList;
+    setBibleStudies(nextList);
+
+    await persistCmsSnapshot({ bibleStudies: nextList, deletedIds: nextDeleted });
+
     if (isFirebaseAdmin) {
-      const { id: _ignored, ...docPayload } = cleanStudy;
       try {
-        await setDoc(doc(db, 'bibleStudies', cleanId), docPayload);
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, bibleStudies: nextList, deletedIds: nextDeleted });
+        } else {
+          const { id: _ignored, ...docPayload } = cleanStudy;
+          await setDoc(doc(db, 'bibleStudies', cleanId), docPayload);
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `bibleStudies/${cleanId}`);
       }
@@ -580,74 +909,181 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteBibleStudy = async (studyId: string) => {
-    setBibleStudies((prev) => prev.filter((b) => b.id !== studyId));
+    const nextList = liveRef.current.bibleStudies.filter((b) => b.id !== studyId);
+    const nextDeleted = {
+      ...liveRef.current.deletedIds,
+      bibleStudies: Array.from(new Set([...liveRef.current.deletedIds.bibleStudies, studyId])),
+    };
+    liveRef.current.bibleStudies = nextList;
+    setBibleStudies(nextList);
+
     if (isFirebaseAdmin) {
       try {
-        await deleteDoc(doc(db, 'bibleStudies', studyId));
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, bibleStudies: nextList, deletedIds: nextDeleted });
+        } else {
+          await deleteDoc(doc(db, 'bibleStudies', studyId));
+          await persistCmsSnapshot({
+            bibleStudies: nextList,
+            deletedIds: {
+              ...nextDeleted,
+              bibleStudies: nextDeleted.bibleStudies.filter((id) => id !== studyId),
+            },
+          });
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `bibleStudies/${studyId}`);
       }
+    } else {
+      await persistCmsSnapshot({ bibleStudies: nextList, deletedIds: nextDeleted });
     }
   };
 
   const saveDailyVerse = async (verse: DailyVerseRecord) => {
     const cleanId = verse.id.replace(/[^a-zA-Z0-9_-]/g, '-');
-    setDailyVerses((prev) => {
-      const normalized = verse.isToday ? prev.map((v) => ({ ...v, isToday: false })) : prev;
-      const idx = normalized.findIndex((v) => v.id === cleanId);
-      if (idx >= 0) {
-        const copy = [...normalized];
-        copy[idx] = verse;
-        return copy;
-      }
-      return [verse, ...normalized];
-    });
+    const cleanVerse: DailyVerseRecord = { ...verse, id: cleanId };
+    const normalized = cleanVerse.isToday
+      ? liveRef.current.dailyVerses.map((v) => ({ ...v, isToday: false }))
+      : liveRef.current.dailyVerses;
+    const idx = normalized.findIndex((v) => v.id === cleanId);
+    const nextList = idx >= 0 ? normalized.map((v, i) => (i === idx ? cleanVerse : v)) : [cleanVerse, ...normalized];
+    const nextDeleted = {
+      ...liveRef.current.deletedIds,
+      dailyVerses: liveRef.current.deletedIds.dailyVerses.filter((id) => id !== cleanId),
+    };
+    liveRef.current.dailyVerses = nextList;
+    setDailyVerses(nextList);
+
+    await persistCmsSnapshot({ dailyVerses: nextList, deletedIds: nextDeleted });
+
     if (isFirebaseAdmin) {
-      const { id: _ignored, ...docPayload } = verse;
       try {
-        await setDoc(doc(db, 'dailyVerses', cleanId), docPayload);
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, dailyVerses: nextList, deletedIds: nextDeleted });
+        } else {
+          const { id: _ignored, ...docPayload } = cleanVerse;
+          await setDoc(doc(db, 'dailyVerses', cleanId), docPayload);
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `dailyVerses/${cleanId}`);
       }
     }
   };
 
+  const deleteDailyVerse = async (verseId: string) => {
+    const nextList = liveRef.current.dailyVerses.filter((v) => v.id !== verseId);
+    const nextDeleted = {
+      ...liveRef.current.deletedIds,
+      dailyVerses: Array.from(new Set([...liveRef.current.deletedIds.dailyVerses, verseId])),
+    };
+    liveRef.current.dailyVerses = nextList;
+    setDailyVerses(nextList);
+
+    if (isFirebaseAdmin) {
+      try {
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, dailyVerses: nextList, deletedIds: nextDeleted });
+        } else {
+          await deleteDoc(doc(db, 'dailyVerses', verseId));
+          await persistCmsSnapshot({
+            dailyVerses: nextList,
+            deletedIds: {
+              ...nextDeleted,
+              dailyVerses: nextDeleted.dailyVerses.filter((id) => id !== verseId),
+            },
+          });
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `dailyVerses/${verseId}`);
+      }
+    } else {
+      await persistCmsSnapshot({ dailyVerses: nextList, deletedIds: nextDeleted });
+    }
+  };
+
   const savePrayer = async (prayer: PrayerRecord) => {
     const cleanId = prayer.id.replace(/[^a-zA-Z0-9_-]/g, '-');
-    setPrayers((prev) => {
-      const idx = prev.findIndex((p) => p.id === cleanId);
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = prayer;
-        return copy;
-      }
-      return [prayer, ...prev];
-    });
+    const cleanPrayer: PrayerRecord = { ...prayer, id: cleanId };
+    const prev = liveRef.current.prayers;
+    const idx = prev.findIndex((p) => p.id === cleanId);
+    const nextList = idx >= 0 ? prev.map((p, i) => (i === idx ? cleanPrayer : p)) : [cleanPrayer, ...prev];
+    const nextDeleted = {
+      ...liveRef.current.deletedIds,
+      prayers: liveRef.current.deletedIds.prayers.filter((id) => id !== cleanId),
+    };
+    liveRef.current.prayers = nextList;
+    setPrayers(nextList);
+
+    await persistCmsSnapshot({ prayers: nextList, deletedIds: nextDeleted });
+
     if (isFirebaseAdmin) {
-      const { id: _ignored, ...docPayload } = prayer;
       try {
-        await setDoc(doc(db, 'prayers', cleanId), docPayload);
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, prayers: nextList, deletedIds: nextDeleted });
+        } else {
+          const { id: _ignored, ...docPayload } = cleanPrayer;
+          await setDoc(doc(db, 'prayers', cleanId), docPayload);
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `prayers/${cleanId}`);
       }
     }
   };
 
+  const deletePrayer = async (prayerId: string) => {
+    const nextList = liveRef.current.prayers.filter((p) => p.id !== prayerId);
+    const nextDeleted = {
+      ...liveRef.current.deletedIds,
+      prayers: Array.from(new Set([...liveRef.current.deletedIds.prayers, prayerId])),
+    };
+    liveRef.current.prayers = nextList;
+    setPrayers(nextList);
+
+    if (isFirebaseAdmin) {
+      try {
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, prayers: nextList, deletedIds: nextDeleted });
+        } else {
+          await deleteDoc(doc(db, 'prayers', prayerId));
+          await persistCmsSnapshot({
+            prayers: nextList,
+            deletedIds: {
+              ...nextDeleted,
+              prayers: nextDeleted.prayers.filter((id) => id !== prayerId),
+            },
+          });
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `prayers/${prayerId}`);
+      }
+    } else {
+      await persistCmsSnapshot({ prayers: nextList, deletedIds: nextDeleted });
+    }
+  };
+
   const saveVideo = async (video: VideoRecord) => {
     const cleanId = video.id.replace(/[^a-zA-Z0-9_-]/g, '-');
-    setVideos((prev) => {
-      const idx = prev.findIndex((v) => v.id === cleanId);
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = video;
-        return copy;
-      }
-      return [video, ...prev];
-    });
+    const cleanVideo: VideoRecord = { ...video, id: cleanId };
+    const prev = liveRef.current.videos;
+    const idx = prev.findIndex((v) => v.id === cleanId);
+    const nextList = idx >= 0 ? prev.map((v, i) => (i === idx ? cleanVideo : v)) : [cleanVideo, ...prev];
+    const nextDeleted = {
+      ...liveRef.current.deletedIds,
+      videos: liveRef.current.deletedIds.videos.filter((id) => id !== cleanId),
+    };
+    liveRef.current.videos = nextList;
+    setVideos(nextList);
+
+    await persistCmsSnapshot({ videos: nextList, deletedIds: nextDeleted });
+
     if (isFirebaseAdmin) {
-      const { id: _ignored, ...docPayload } = video;
       try {
-        await setDoc(doc(db, 'videos', cleanId), docPayload);
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, videos: nextList, deletedIds: nextDeleted });
+        } else {
+          const { id: _ignored, ...docPayload } = cleanVideo;
+          await setDoc(doc(db, 'videos', cleanId), docPayload);
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `videos/${cleanId}`);
       }
@@ -655,13 +1091,33 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteVideo = async (videoId: string) => {
-    setVideos((prev) => prev.filter((v) => v.id !== videoId));
+    const nextList = liveRef.current.videos.filter((v) => v.id !== videoId);
+    const nextDeleted = {
+      ...liveRef.current.deletedIds,
+      videos: Array.from(new Set([...liveRef.current.deletedIds.videos, videoId])),
+    };
+    liveRef.current.videos = nextList;
+    setVideos(nextList);
+
     if (isFirebaseAdmin) {
       try {
-        await deleteDoc(doc(db, 'videos', videoId));
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, videos: nextList, deletedIds: nextDeleted });
+        } else {
+          await deleteDoc(doc(db, 'videos', videoId));
+          await persistCmsSnapshot({
+            videos: nextList,
+            deletedIds: {
+              ...nextDeleted,
+              videos: nextDeleted.videos.filter((id) => id !== videoId),
+            },
+          });
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `videos/${videoId}`);
       }
+    } else {
+      await persistCmsSnapshot({ videos: nextList, deletedIds: nextDeleted });
     }
   };
 
@@ -679,14 +1135,23 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   };
 
   const answerQuestion = async (questionId: string, answer: string) => {
-    const target = questions.find((q) => q.id === questionId);
-    setQuestions((prev) =>
-      prev.map((q) => (q.id === questionId ? { ...q, answer, status: 'answered' } : q))
+    const target = liveRef.current.questions.find((qItem) => qItem.id === questionId);
+    const nextList = liveRef.current.questions.map((qItem) =>
+      qItem.id === questionId ? { ...qItem, answer, status: 'answered' as const } : qItem
     );
+    liveRef.current.questions = nextList;
+    setQuestions(nextList);
+
+    await persistCmsSnapshot({ questions: nextList });
+
     if (isFirebaseAdmin && target) {
       try {
-        const { id: _ignored, ...rest } = target;
-        await setDoc(doc(db, 'questions', questionId), { ...rest, answer, status: 'answered' });
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, questions: nextList });
+        } else {
+          const { id: _ignored, ...rest } = target;
+          await setDoc(doc(db, 'questions', questionId), { ...rest, answer, status: 'answered' });
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `questions/${questionId}`);
       }
@@ -695,11 +1160,25 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
 
   const addMediaAsset = async (asset: MediaRecord) => {
     const cleanId = asset.id.replace(/[^a-zA-Z0-9_-]/g, '-');
-    setMedia((prev) => [asset, ...prev]);
+    const cleanAsset: MediaRecord = { ...asset, id: cleanId };
+    const nextList = [cleanAsset, ...liveRef.current.media];
+    const nextDeleted = {
+      ...liveRef.current.deletedIds,
+      media: liveRef.current.deletedIds.media.filter((id) => id !== cleanId),
+    };
+    liveRef.current.media = nextList;
+    setMedia(nextList);
+
+    await persistCmsSnapshot({ media: nextList, deletedIds: nextDeleted });
+
     if (isFirebaseAdmin) {
-      const { id: _ignored, ...docPayload } = asset;
       try {
-        await setDoc(doc(db, 'media', cleanId), docPayload);
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, media: nextList, deletedIds: nextDeleted });
+        } else {
+          const { id: _ignored, ...docPayload } = cleanAsset;
+          await setDoc(doc(db, 'media', cleanId), docPayload);
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `media/${cleanId}`);
       }
@@ -707,21 +1186,49 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteMediaAsset = async (mediaId: string) => {
-    setMedia((prev) => prev.filter((m) => m.id !== mediaId));
+    const nextList = liveRef.current.media.filter((m) => m.id !== mediaId);
+    const nextDeleted = {
+      ...liveRef.current.deletedIds,
+      media: Array.from(new Set([...liveRef.current.deletedIds.media, mediaId])),
+    };
+    liveRef.current.media = nextList;
+    setMedia(nextList);
+
     if (isFirebaseAdmin) {
       try {
-        await deleteDoc(doc(db, 'media', mediaId));
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, media: nextList, deletedIds: nextDeleted });
+        } else {
+          await deleteDoc(doc(db, 'media', mediaId));
+          await persistCmsSnapshot({
+            media: nextList,
+            deletedIds: {
+              ...nextDeleted,
+              media: nextDeleted.media.filter((id) => id !== mediaId),
+            },
+          });
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `media/${mediaId}`);
       }
+    } else {
+      await persistCmsSnapshot({ media: nextList, deletedIds: nextDeleted });
     }
   };
 
   const saveSettings = async (nextSettings: SiteSettingsRecord) => {
+    liveRef.current.settings = nextSettings;
     setSettings(nextSettings);
+
+    await persistCmsSnapshot({ settings: nextSettings });
+
     if (isFirebaseAdmin) {
       try {
-        await setDoc(doc(db, 'settings', 'site'), nextSettings);
+        if (!liveRef.current.firestoreSeeded) {
+          await syncSnapshotToFirestore({ ...liveRef.current, settings: nextSettings });
+        } else {
+          await setDoc(doc(db, 'settings', 'site'), nextSettings);
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, 'settings/site');
       }
@@ -771,7 +1278,9 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         saveBibleStudy,
         deleteBibleStudy,
         saveDailyVerse,
+        deleteDailyVerse,
         savePrayer,
+        deletePrayer,
         saveVideo,
         deleteVideo,
         moderateComment,

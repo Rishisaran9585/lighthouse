@@ -651,6 +651,44 @@ app.get('/api/media-image/:id', async (req: Request, res: Response) => {
   }
 });
 
+const CMS_STATE_PATH = process.env.UPLOADS_DIR?.trim()
+  ? path.resolve(process.env.UPLOADS_DIR.trim(), '.lighthouse-cms.json')
+  : path.resolve(__dirname, '.lighthouse-cms.json');
+
+app.get('/api/cms-state', (_req: Request, res: Response) => {
+  try {
+    if (!fs.existsSync(CMS_STATE_PATH)) {
+      res.json({ ok: true, state: null });
+      return;
+    }
+    const raw = fs.readFileSync(CMS_STATE_PATH, 'utf8');
+    const parsed = JSON.parse(raw);
+    res.json({ ok: true, state: parsed });
+  } catch {
+    res.json({ ok: true, state: null });
+  }
+});
+
+app.post(
+  '/api/admin/cms-state',
+  requireAdminAuth,
+  express.json({ limit: '10mb' }),
+  (req: Request, res: Response) => {
+    const state = req.body?.state;
+    if (!state || typeof state !== 'object' || Array.isArray(state)) {
+      res.status(400).json({ error: 'Invalid CMS state payload.' });
+      return;
+    }
+    try {
+      fs.mkdirSync(path.dirname(CMS_STATE_PATH), { recursive: true });
+      fs.writeFileSync(CMS_STATE_PATH, JSON.stringify(state), 'utf8');
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Unable to save CMS state.' });
+    }
+  }
+);
+
 app.post('/api/admin/analytics-config', requireAdminAuth, (req: Request, res: Response) => {
   const raw = typeof req.body?.gaMeasurementId === 'string' ? req.body.gaMeasurementId.trim() : '';
   if (raw && !/^(G|GT)-[A-Z0-9]{4,20}$/i.test(raw) && !/^UA-\d{4,10}-\d{1,4}$/i.test(raw)) {
