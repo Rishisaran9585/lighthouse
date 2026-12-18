@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { ArrowRight, Bookmark, Check, ChevronLeft, ChevronRight, Loader2, Search } from 'lucide-react';
 import { AppRoute, PHOTOS } from '../data/lighthouseData';
 import { usePlatform } from '../context/PlatformContext';
 import { BrandWordmark } from '../components/BrandWordmark';
+import { EngagementStatsStrip } from '../components/EngagementBar';
 
 interface HomePageProps {
   onNavigate: (route: AppRoute, param?: string) => void;
 }
 
 export function HomePage({ onNavigate }: HomePageProps) {
-  const { articles, categories, dailyVerses, settings, subscribeNewsletter } = usePlatform();
+  const { articles, categories, dailyVerses, settings, savedArticleIds, toggleSaveArticle, subscribeNewsletter } =
+    usePlatform();
 
   // Floating Hero Finder State
   const [finderMode, setFinderMode] = useState<'articles' | 'daily-word'>('articles');
@@ -23,7 +25,13 @@ export function HomePage({ onNavigate }: HomePageProps) {
   const [newsletterState, setNewsletterState] = useState<'idle' | 'submitting' | 'done' | 'error'>('idle');
   const [newsletterError, setNewsletterError] = useState('');
 
-  const publishedArticles = articles.filter((a) => a.status === 'published');
+  const publishedArticles = [...articles]
+    .filter((a) => a.status === 'published')
+    .sort((a, b) => {
+      const dateCmp = b.publishedDate.localeCompare(a.publishedDate);
+      if (dateCmp !== 0) return dateCmp;
+      return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+    });
   const todayVerse = dailyVerses.find((v) => v.isToday) || dailyVerses[0];
 
   const totalSlides = Math.max(1, Math.ceil(publishedArticles.length / 3));
@@ -433,7 +441,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
             <button
               type="button"
               onClick={() => onNavigate('articles')}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#D8C19B] bg-[#FBF9F4] text-xs font-semibold text-[#163B59] hover:border-[#163B59] hover:bg-[#E9E0CE]/60 transition-colors self-start sm:self-auto"
+              className="cursor-pointer inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#D8C19B] bg-[#FBF9F4] text-xs font-semibold text-[#163B59] hover:border-[#163B59] hover:bg-[#E9E0CE]/60 active:scale-[0.98] transition-all self-start sm:self-auto"
             >
               <span>View All Articles</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -441,54 +449,92 @@ export function HomePage({ onNavigate }: HomePageProps) {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-            {visibleEssayTrio.map((article) => (
-              <div
-                key={article.id}
-                className="flex flex-col justify-between lk-vintage-card rounded-2xl overflow-hidden"
-              >
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('article', article.slug)}
-                    className="relative block w-full aspect-[16/10] overflow-hidden bg-[#E9E0CE] group"
-                  >
-                    <img
-                      src={article.imageUrl}
-                      alt={article.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
-                    />
-                    <div className="pointer-events-none absolute inset-2.5 rounded-xl border border-white/35" aria-hidden="true" />
-                  </button>
-                  <div className="p-6 space-y-2.5">
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#7A6238] font-medium">
-                      <span>{article.category}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{article.publishedDate}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{article.readTime}</span>
+            {visibleEssayTrio.map((article) => {
+              const isSaved = savedArticleIds.includes(article.id);
+              return (
+                <div
+                  key={article.id}
+                  className="flex flex-col justify-between lk-vintage-card rounded-2xl overflow-hidden"
+                >
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('article', article.slug)}
+                      className="cursor-pointer relative block w-full aspect-[16/10] overflow-hidden bg-[#E9E0CE] group"
+                    >
+                      <img
+                        src={article.imageUrl}
+                        alt={article.title}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+                      />
+                      <div className="pointer-events-none absolute inset-2.5 rounded-xl border border-white/35" aria-hidden="true" />
+                    </button>
+                    <div className="p-6 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#7A6238] font-medium">
+                          <span>{article.category}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">{article.publishedDate}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{article.readTime}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleSaveArticle(article.id)}
+                          aria-pressed={isSaved}
+                          title={isSaved ? 'Saved' : 'Save essay'}
+                          className={`cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all shrink-0 active:scale-95 ${
+                            isSaved
+                              ? 'bg-[#163B59] text-white border-[#163B59] hover:bg-[#1E4D73]'
+                              : 'bg-[#FBF9F4] text-[#163B59] border-[#D8C19B] hover:border-[#163B59] hover:bg-[#E9E0CE]/70'
+                          }`}
+                        >
+                          {isSaved ? <Check className="w-3 h-3" /> : <Bookmark className="w-3 h-3" />}
+                          <span>{isSaved ? 'Saved' : 'Save'}</span>
+                        </button>
+                      </div>
+                      <h3 className="font-serif text-2xl font-semibold text-[#163B59] leading-snug">
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('article', article.slug)}
+                          className="cursor-pointer text-left hover:text-[#4B84A6] transition-colors"
+                        >
+                          {article.title}
+                        </button>
+                      </h3>
+                      <p className="text-xs sm:text-sm text-[#45637A] leading-relaxed line-clamp-3">
+                        {article.excerpt}
+                      </p>
                     </div>
-                    <h3 className="font-serif text-2xl font-semibold text-[#163B59] leading-snug">
-                      {article.title}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-[#45637A] leading-relaxed line-clamp-3">
-                      {article.excerpt}
-                    </p>
+                  </div>
+                <div className="px-6 pb-6 pt-3.5 space-y-3 border-t border-[#EDE4D3]">
+                  <EngagementStatsStrip
+                    targetType="article"
+                    itemId={article.id}
+                    baseViews={article.views}
+                    compact
+                    onCommentClick={() => onNavigate('article', article.slug)}
+                  />
+                  <div className="flex items-center justify-between pt-1">
+                    {article.author.trim() ? (
+                      <span className="text-xs text-[#5E778B] font-medium">By {article.author}</span>
+                    ) : (
+                      <span />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('article', article.slug)}
+                      className="cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold text-[#163B59] hover:text-[#4B84A6] transition-colors"
+                    >
+                      <span>Read Essay</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
-                <div className="px-6 pb-6 pt-4 flex items-center justify-between border-t border-[#EDE4D3]">
-                  <span className="text-xs text-[#5E778B] font-medium">By {article.author}</span>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('article', article.slug)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#163B59] hover:text-[#4B84A6] transition-colors"
-                  >
-                    <span>Read Essay</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Refined Carousel Pagination Controls */}
@@ -558,6 +604,12 @@ export function HomePage({ onNavigate }: HomePageProps) {
               <p className="text-sm sm:text-base text-[#DCE7F0] leading-relaxed max-w-xl font-normal">
                 {todayVerse.reflection}
               </p>
+              <EngagementStatsStrip
+                targetType="dailyVerse"
+                itemId={todayVerse.id}
+                tone="dark"
+                onCommentClick={() => onNavigate('daily-verse')}
+              />
               <div className="flex flex-wrap gap-3.5 pt-2">
                 <button
                   type="button"
@@ -619,9 +671,10 @@ export function HomePage({ onNavigate }: HomePageProps) {
               <button
                 type="submit"
                 disabled={newsletterState === 'submitting'}
-                className="px-7 py-3 rounded-full bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#1E4D73] whitespace-nowrap transition-colors shadow-sm"
+                className="cursor-pointer inline-flex items-center justify-center gap-2 px-7 py-3 rounded-full bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#1E4D73] hover:shadow-md active:scale-[0.98] whitespace-nowrap transition-all shadow-sm disabled:opacity-60"
               >
-                {newsletterState === 'submitting' ? 'Saving...' : 'Subscribe'}
+                {newsletterState === 'submitting' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{newsletterState === 'submitting' ? 'Saving...' : 'Subscribe'}</span>
               </button>
             </form>
           )}

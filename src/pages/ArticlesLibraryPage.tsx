@@ -3,10 +3,13 @@ import {
   ArrowLeft,
   Bookmark,
   BookOpen,
+  Calendar,
   Check,
   CheckCircle2,
+  Loader2,
   Play,
   Search,
+  X,
 } from 'lucide-react';
 import {
   AppRoute,
@@ -20,6 +23,7 @@ import { usePlatform } from '../context/PlatformContext';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { VideoPlayerModal } from '../components/VideoPlayerModal';
 import { RichArticleContent } from '../components/RichArticleEditor';
+import { EngagementStatsStrip, ItemCommentsSection } from '../components/EngagementBar';
 import { getInstantThumbnailFromVideoUrl } from '../lib/videoUtils';
 
 interface ArticlesLibraryPageProps {
@@ -42,28 +46,28 @@ export function ArticlesLibraryPage({
     categories,
     videos,
     questions,
-    comments,
     savedArticleIds,
     recordArticleView,
+    recordEngagementView,
     toggleSaveArticle,
-    submitComment,
     submitQuestion,
   } = usePlatform();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCat, setSelectedCat] = useState<'All' | CategoryName | 'Videos'>('All');
+  const [selectedCat, setSelectedCat] = useState<'All' | CategoryName | 'Videos' | 'Saved'>('All');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'popular'>('newest');
+  const [dateFilter, setDateFilter] = useState<string>('all');
+  const [exactDate, setExactDate] = useState<string>('');
   const [page, setPage] = useState(1);
   const [activeVideo, setActiveVideo] = useState<VideoRecord | null>(null);
+  const [openQuestionComments, setOpenQuestionComments] = useState<Record<string, boolean>>({});
 
-  // Guest Dialogue & Question composer state
-  const [commentAuthor, setCommentAuthor] = useState('');
-  const [commentBody, setCommentBody] = useState('');
-  const [commentStatus, setCommentStatus] = useState<'idle' | 'submitting' | 'sent' | 'error'>('idle');
+  // Question composer state
   const [qName, setQName] = useState('');
   const [qEmail, setQEmail] = useState('');
   const [qCategory, setQCategory] = useState('Faith & Suffering');
   const [qText, setQText] = useState('');
+  const [qSubmitting, setQSubmitting] = useState(false);
   const [qSubmitted, setQSubmitted] = useState(false);
   const [qError, setQError] = useState('');
 
@@ -94,39 +98,105 @@ export function ArticlesLibraryPage({
   useEffect(() => {
     if (currentArticle) {
       recordArticleView(currentArticle.id);
-      setCommentStatus('idle');
-      setCommentBody('');
     }
   }, [currentArticle, recordArticleView]);
+
+  const availableMonths = useMemo(() => {
+    const months = new Set<string>();
+    for (const a of articles) {
+      if (a.status === 'published' && /^\d{4}-\d{2}/.test(a.publishedDate)) {
+        months.add(a.publishedDate.slice(0, 7));
+      }
+    }
+    for (const v of videos) {
+      if (v.published && /^\d{4}-\d{2}/.test(v.publishedDate)) {
+        months.add(v.publishedDate.slice(0, 7));
+      }
+    }
+    return Array.from(months)
+      .sort((a, b) => b.localeCompare(a))
+      .map((ym) => {
+        const [y, m] = ym.split('-').map(Number);
+        const label = new Date(y, (m || 1) - 1, 1).toLocaleDateString('en-US', {
+          month: 'long',
+          year: 'numeric',
+        });
+        return { value: `month:${ym}`, label };
+      });
+  }, [articles, videos]);
+
+  const matchesDateFilter = useMemo(() => {
+    const now = new Date();
+    const currentYear = String(now.getFullYear());
+    return (dateStr: string): boolean => {
+      if (dateFilter === 'all') return true;
+      if (dateFilter === 'exact') {
+        return !exactDate || dateStr.slice(0, 10) === exactDate;
+      }
+      if (dateFilter === 'year') {
+        return dateStr.startsWith(currentYear);
+      }
+      if (dateFilter.startsWith('month:')) {
+        const ym = dateFilter.slice(6);
+        return dateStr.startsWith(ym);
+      }
+      const parsed = Date.parse(dateStr);
+      if (Number.isNaN(parsed)) return true;
+      const diffDays = (now.getTime() - parsed) / (1000 * 60 * 60 * 24);
+      if (dateFilter === '7d') return diffDays <= 7;
+      if (dateFilter === '30d') return diffDays <= 30;
+      if (dateFilter === '90d') return diffDays <= 90;
+      return true;
+    };
+  }, [dateFilter, exactDate]);
 
   const filteredArticles = useMemo(() => {
     const published = articles.filter((a) => a.status === 'published');
     const q = searchQuery.trim().toLowerCase();
     const list = published.filter((a) => {
-      const catMatch = selectedCat === 'All' || a.category === selectedCat;
+      const catMatch =
+        selectedCat === 'All'
+          ? true
+          : selectedCat === 'Saved'
+            ? savedArticleIds.includes(a.id)
+            : a.category === selectedCat;
       const searchMatch =
         !q ||
         a.title.toLowerCase().includes(q) ||
         a.excerpt.toLowerCase().includes(q) ||
         a.author.toLowerCase().includes(q);
-      return catMatch && searchMatch;
+      const dateMatch = matchesDateFilter(a.publishedDate);
+      return catMatch && searchMatch && dateMatch;
     });
     const sorted = [...list];
-    if (sortBy === 'newest') sorted.sort((a, b) => b.publishedDate.localeCompare(a.publishedDate));
-    if (sortBy === 'oldest') sorted.sort((a, b) => a.publishedDate.localeCompare(b.publishedDate));
-    if (sortBy === 'popular') sorted.sort((a, b) => b.views - a.views);
+    if (sortBy === 'newest') {
+      sorted.sort((a, b) => {
+        const dateCmp = b.publishedDate.localeCompare(a.publishedDate);
+        if (dateCmp !== 0) return dateCmp;
+        return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+      });
+    } else if (sortBy === 'oldest') {
+      sorted.sort((a, b) => {
+        const dateCmp = a.publishedDate.localeCompare(b.publishedDate);
+        if (dateCmp !== 0) return dateCmp;
+        return (a.updatedAt || '').localeCompare(b.updatedAt || '');
+      });
+    } else if (sortBy === 'popular') {
+      sorted.sort((a, b) => b.views - a.views || b.publishedDate.localeCompare(a.publishedDate));
+    }
     return sorted;
-  }, [articles, selectedCat, searchQuery, sortBy]);
+  }, [articles, selectedCat, savedArticleIds, searchQuery, matchesDateFilter, sortBy]);
 
   const filteredVideos = useMemo(() => {
     const published = videos.filter((v) => v.published);
     const q = searchQuery.trim().toLowerCase();
     const list = published.filter(
       (v) =>
-        !q ||
-        v.title.toLowerCase().includes(q) ||
-        v.description.toLowerCase().includes(q) ||
-        v.category.toLowerCase().includes(q)
+        (!q ||
+          v.title.toLowerCase().includes(q) ||
+          v.description.toLowerCase().includes(q) ||
+          v.category.toLowerCase().includes(q)) &&
+        matchesDateFilter(v.publishedDate)
     );
     const sorted = [...list];
     if (sortBy === 'oldest') {
@@ -135,7 +205,7 @@ export function ArticlesLibraryPage({
       sorted.sort((a, b) => b.publishedDate.localeCompare(a.publishedDate));
     }
     return sorted;
-  }, [videos, searchQuery, sortBy]);
+  }, [videos, searchQuery, matchesDateFilter, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filteredArticles.length / PAGE_SIZE));
   const paginatedArticles = filteredArticles.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -164,23 +234,6 @@ export function ArticlesLibraryPage({
     const related = articles
       .filter((a) => a.status === 'published' && a.id !== currentArticle.id && a.category === currentArticle.category)
       .slice(0, 3);
-    const articleComments = comments.filter(
-      (c) => c.articleId === currentArticle.id && c.status === 'approved'
-    );
-
-    const handleCommentSubmit = async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!commentAuthor.trim() || !commentBody.trim()) return;
-      setCommentStatus('submitting');
-      try {
-        await submitComment(currentArticle.id, currentArticle.title, commentAuthor, commentBody);
-        setCommentAuthor('');
-        setCommentBody('');
-        setCommentStatus('sent');
-      } catch {
-        setCommentStatus('error');
-      }
-    };
 
     return (
       <article className="w-full bg-[#FBF9F4] text-[#163B59] lk-aura-surface pb-24">
@@ -205,12 +258,16 @@ export function ArticlesLibraryPage({
                     categories.find((c) => c.name === currentArticle.category)?.slug || 'inspirational'
                   )
                 }
-                className="font-semibold text-[#163B59] hover:underline underline-offset-4"
+                className="cursor-pointer font-semibold text-[#163B59] hover:underline underline-offset-4"
               >
                 {currentArticle.category}
               </button>
-              <span className="text-[#B69A62]" aria-hidden="true">◆</span>
-              <span>By {currentArticle.author}</span>
+              {currentArticle.author.trim() && (
+                <>
+                  <span className="text-[#B69A62]" aria-hidden="true">◆</span>
+                  <span>By {currentArticle.author}</span>
+                </>
+              )}
               <span className="text-[#B69A62]" aria-hidden="true">·</span>
               <span className="tabular-nums">{currentArticle.publishedDate}</span>
               <span className="text-[#B69A62]" aria-hidden="true">·</span>
@@ -225,24 +282,35 @@ export function ArticlesLibraryPage({
               {currentArticle.excerpt}
             </p>
 
-            {/* Scripture Reference Strip & Bookmark */}
+            {/* Scripture Reference Strip, Engagement & Bookmark */}
             <div className="flex flex-wrap items-center justify-between gap-4 pt-5 border-t border-[#B69A62]/45">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#2E4D66] font-medium">
                 <BookOpen className="w-4 h-4 text-[#7A6238]" />
                 <span>Scripture References: {currentArticle.scriptureRefs.join(' · ')}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => toggleSaveArticle(currentArticle.id)}
-                className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-semibold border transition-colors ${
-                  isSaved
-                    ? 'bg-[#163B59] text-white border-[#163B59]'
-                    : 'bg-[#FBF9F4] border-[#D8C19B] text-[#163B59] hover:border-[#163B59]'
-                }`}
-              >
-                {isSaved ? <Check className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
-                <span>{isSaved ? 'Bookmarked' : 'Bookmark Essay'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-4">
+                <EngagementStatsStrip
+                  targetType="article"
+                  itemId={currentArticle.id}
+                  baseViews={currentArticle.views}
+                  onCommentClick={() =>
+                    document.getElementById('article-comments-section')?.scrollIntoView({ behavior: 'smooth' })
+                  }
+                />
+                <button
+                  type="button"
+                  onClick={() => toggleSaveArticle(currentArticle.id)}
+                  aria-pressed={isSaved}
+                  className={`cursor-pointer inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-semibold border shadow-xs active:scale-[0.98] transition-all ${
+                    isSaved
+                      ? 'bg-[#163B59] text-white border-[#163B59] hover:bg-[#1E4D73]'
+                      : 'bg-[#FBF9F4] border-[#D8C19B] text-[#163B59] hover:border-[#163B59] hover:bg-[#E9E0CE]/70'
+                  }`}
+                >
+                  {isSaved ? <Check className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
+                  <span>{isSaved ? 'Saved to Library' : 'Save Essay'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -287,69 +355,19 @@ export function ArticlesLibraryPage({
           </div>
         )}
 
-        {/* Guest Reader Dialogue */}
-        <section className="max-w-2xl mx-auto px-6 mt-14 pt-12 border-t border-[#D8C19B] space-y-6">
-          <h2 className="font-serif font-semibold text-3xl text-[#163B59]">Reader Dialogue</h2>
-
-          <form
-            onSubmit={handleCommentSubmit}
-            className="space-y-4 lk-folio-panel rounded-2xl p-6 sm:p-7"
-          >
-            <input
-              type="text"
-              required
-              value={commentAuthor}
-              onChange={(e) => setCommentAuthor(e.target.value)}
-              placeholder="Your Name"
-              aria-label="Your Name"
-              className="w-full px-4 py-2.5 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-xl focus:outline-none focus:border-[#163B59]"
-            />
-            <textarea
-              id="article-comment"
-              rows={3}
-              required
-              value={commentBody}
-              onChange={(e) => setCommentBody(e.target.value)}
-              placeholder="Share a thoughtful reflection on this passage..."
-              className="w-full px-4 py-2.5 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-xl focus:outline-none focus:border-[#163B59]"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <span className="text-xs text-[#4E677B]">
-                Reflections appear publicly after editorial review.
-              </span>
-              <button
-                type="submit"
-                disabled={commentStatus === 'submitting'}
-                className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#1E4D73] transition-colors"
-              >
-                {commentStatus === 'submitting' ? 'Submitting...' : 'Submit Reflection'}
-              </button>
-            </div>
-            {commentStatus === 'sent' && (
-              <p className="text-xs text-[#163B59] font-semibold">
-                Thank you — your reflection was sent for moderation.
-              </p>
-            )}
-            {commentStatus === 'error' && (
-              <p className="text-xs text-red-700 font-medium">
-                Unable to submit right now. Please try again.
-              </p>
-            )}
-          </form>
-
-          {articleComments.length > 0 && (
-            <div className="space-y-4">
-              {articleComments.map((c) => (
-                <div key={c.id} className="lk-folio-panel rounded-2xl p-5 space-y-1.5">
-                  <div className="text-xs text-[#5E778B] flex items-center justify-between">
-                    <span className="font-semibold text-[#163B59]">{c.authorName}</span>
-                    <span className="tabular-nums">{c.createdAt.slice(0, 10)}</span>
-                  </div>
-                  <p className="text-sm text-[#2E4D66] leading-relaxed">{c.body}</p>
-                </div>
-              ))}
-            </div>
-          )}
+        {/* Guest Reader Dialogue & Comments */}
+        <section
+          id="article-comments-section"
+          className="max-w-2xl mx-auto px-6 mt-14 pt-12 border-t border-[#D8C19B]"
+        >
+          <ItemCommentsSection
+            targetType="article"
+            itemId={currentArticle.id}
+            itemTitle={currentArticle.title}
+            baseViews={currentArticle.views}
+            heading="Reader Dialogue & Comments"
+            placeholder="Share a thoughtful reflection on this passage..."
+          />
         </section>
 
         {/* Related Reading */}
@@ -399,6 +417,7 @@ export function ArticlesLibraryPage({
       return;
     }
     setQError('');
+    setQSubmitting(true);
     try {
       await submitQuestion({ name: qName, email: qEmail, category: qCategory, question: qText });
       setQSubmitted(true);
@@ -407,6 +426,8 @@ export function ArticlesLibraryPage({
       setQText('');
     } catch {
       setQError('Unable to submit your question right now.');
+    } finally {
+      setQSubmitting(false);
     }
   };
 
@@ -460,7 +481,7 @@ export function ArticlesLibraryPage({
 
       <div className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 pt-12 space-y-10">
         {/* Clean Interactive Filter Bar */}
-        <div className="lk-folio-panel rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="lk-folio-panel rounded-2xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Article categories">
             <button
               type="button"
@@ -469,9 +490,9 @@ export function ArticlesLibraryPage({
                 setPage(1);
                 onNavigate('articles');
               }}
-              className={`px-4 py-2 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
+              className={`cursor-pointer px-4 py-2 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
                 selectedCat === 'All'
-                  ? 'bg-[#163B59] text-white'
+                  ? 'bg-[#163B59] text-white shadow-xs'
                   : 'bg-white border border-[#D8C19B] text-[#163B59] hover:bg-[#E9E0CE]'
               }`}
             >
@@ -486,9 +507,9 @@ export function ArticlesLibraryPage({
                   setPage(1);
                   onNavigate('category', cat.slug);
                 }}
-                className={`px-4 py-2 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
+                className={`cursor-pointer px-4 py-2 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
                   selectedCat === cat.name
-                    ? 'bg-[#163B59] text-white'
+                    ? 'bg-[#163B59] text-white shadow-xs'
                     : 'bg-white border border-[#D8C19B] text-[#163B59] hover:bg-[#E9E0CE]'
                 }`}
               >
@@ -501,43 +522,124 @@ export function ArticlesLibraryPage({
                 setSelectedCat('Videos');
                 setPage(1);
               }}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
+              className={`cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
                 isVideosTab
-                  ? 'bg-[#163B59] text-white'
+                  ? 'bg-[#163B59] text-white shadow-xs'
                   : 'bg-white border border-[#D8C19B] text-[#163B59] hover:bg-[#E9E0CE]'
               }`}
             >
               <Play className="w-3 h-3 fill-current" />
               <span>Videos</span>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCat('Saved');
+                setPage(1);
+              }}
+              className={`cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
+                selectedCat === 'Saved'
+                  ? 'bg-[#163B59] text-white shadow-xs'
+                  : 'bg-white border border-[#D8C19B] text-[#163B59] hover:bg-[#E9E0CE]'
+              }`}
+            >
+              <Bookmark className="w-3 h-3" />
+              <span>Saved ({savedArticleIds.length})</span>
+            </button>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative sm:w-64">
-              <Search className="w-3.5 h-3.5 text-[#5E778B] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="Search title or author..."
-                aria-label="Search articles"
-                className="w-full pl-10 pr-4 py-2 text-xs bg-white border border-[#D8C19B] rounded-full focus:outline-none focus:border-[#163B59]"
-              />
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-3 border-t border-[#EDE4D3]">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative sm:w-64">
+                <Search className="w-3.5 h-3.5 text-[#5E778B] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Search title or author..."
+                  aria-label="Search articles"
+                  className="w-full pl-10 pr-4 py-2 text-xs bg-white border border-[#D8C19B] rounded-full focus:outline-none focus:border-[#163B59]"
+                />
+              </div>
+
+              <div className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#D8C19B] rounded-full">
+                <Calendar className="w-3.5 h-3.5 text-[#7A6238] shrink-0" />
+                <select
+                  value={dateFilter}
+                  onChange={(e) => {
+                    setDateFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Filter blogs by date"
+                  className="text-xs bg-transparent text-[#163B59] focus:outline-none font-medium cursor-pointer"
+                >
+                  <option value="all">Date: All Dates</option>
+                  <option value="7d">Last 7 Days</option>
+                  <option value="30d">Last 30 Days</option>
+                  <option value="90d">Last 3 Months</option>
+                  <option value="year">This Year ({new Date().getFullYear()})</option>
+                  {availableMonths.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                  <option value="exact">Exact Date...</option>
+                </select>
+              </div>
+
+              {dateFilter === 'exact' && (
+                <input
+                  type="date"
+                  value={exactDate}
+                  onChange={(e) => {
+                    setExactDate(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Pick exact date"
+                  className="px-3.5 py-1.5 text-xs bg-white border border-[#D8C19B] rounded-full text-[#163B59] focus:outline-none focus:border-[#163B59]"
+                />
+              )}
+
+              {(dateFilter !== 'all' || searchQuery.trim()) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDateFilter('all');
+                    setExactDate('');
+                    setSearchQuery('');
+                    setPage(1);
+                  }}
+                  className="cursor-pointer inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-semibold rounded-full bg-[#E9E0CE]/80 text-[#163B59] hover:bg-[#E9E0CE] transition-colors"
+                >
+                  <X className="w-3 h-3" />
+                  <span>Reset Filters</span>
+                </button>
+              )}
             </div>
 
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'popular')}
-              aria-label="Sort articles"
-              className="px-4 py-2 text-xs bg-white border border-[#D8C19B] rounded-full text-[#163B59] focus:outline-none font-medium"
-            >
-              <option value="newest">Sort: Newest</option>
-              <option value="oldest">Sort: Oldest</option>
-              <option value="popular">Sort: Most Popular</option>
-            </select>
+            <div className="flex items-center justify-between md:justify-end gap-3">
+              {!isQuestionsCategory && !isVideosTab && (
+                <span className="text-[11px] text-[#5E778B] font-medium tabular-nums">
+                  {filteredArticles.length} {filteredArticles.length === 1 ? 'essay' : 'essays'}
+                </span>
+              )}
+              <select
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value as 'newest' | 'oldest' | 'popular');
+                  setPage(1);
+                }}
+                aria-label="Sort articles"
+                className="cursor-pointer px-4 py-2 text-xs bg-white border border-[#D8C19B] rounded-full text-[#163B59] focus:outline-none font-medium"
+              >
+                <option value="newest">Sort: Recent Date First</option>
+                <option value="oldest">Sort: Oldest Date First</option>
+                <option value="popular">Sort: Most Viewed</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -563,15 +665,51 @@ export function ArticlesLibraryPage({
 
               <div className="space-y-4">
                 <h2 className="font-serif font-semibold text-3xl text-[#163B59]">Answered Questions</h2>
-                {answeredQuestions.map((q) => (
-                  <div key={q.id} className="lk-vintage-card rounded-2xl p-6 space-y-2.5">
-                    <p className="font-engraved text-[11px] uppercase tracking-[0.14em] text-[#7A6238] font-medium">
-                      {q.category} · Submitted by {q.name}
-                    </p>
-                    <h3 className="font-serif text-2xl font-semibold text-[#163B59]">{q.question}</h3>
-                    <p className="text-sm text-[#2E4D66] leading-relaxed">{q.answer}</p>
-                  </div>
-                ))}
+                {answeredQuestions.map((q) => {
+                  const isOpen = Boolean(openQuestionComments[q.id]);
+                  return (
+                    <div key={q.id} className="lk-vintage-card rounded-2xl p-6 space-y-3">
+                      <p className="font-engraved text-[11px] uppercase tracking-[0.14em] text-[#7A6238] font-medium">
+                        {q.category} · Submitted by {q.name}
+                      </p>
+                      <h3 className="font-serif text-2xl font-semibold text-[#163B59]">{q.question}</h3>
+                      <p className="text-sm text-[#2E4D66] leading-relaxed">{q.answer}</p>
+                      <div className="pt-3 border-t border-[#EDE4D3] flex flex-wrap items-center justify-between gap-2">
+                        <EngagementStatsStrip
+                          targetType="question"
+                          itemId={q.id}
+                          compact
+                          onCommentClick={() => {
+                            void recordEngagementView('question', q.id);
+                            setOpenQuestionComments((prev) => ({ ...prev, [q.id]: !prev[q.id] }));
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void recordEngagementView('question', q.id);
+                            setOpenQuestionComments((prev) => ({ ...prev, [q.id]: !prev[q.id] }));
+                          }}
+                          className="text-xs font-semibold text-[#163B59] hover:text-[#4B84A6] underline underline-offset-4"
+                        >
+                          {isOpen ? 'Hide Comments' : 'Add / View Comments'}
+                        </button>
+                      </div>
+                      {isOpen && (
+                        <div className="pt-3 border-t border-[#EDE4D3]">
+                          <ItemCommentsSection
+                            targetType="question"
+                            itemId={q.id}
+                            itemTitle={q.question.slice(0, 120)}
+                            compact
+                            hideStatsHeader
+                            placeholder="Share your reflection on this answer..."
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -635,9 +773,11 @@ export function ArticlesLibraryPage({
                     )}
                     <button
                       type="submit"
-                      className="w-full py-3 rounded-full bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#1E4D73]"
+                      disabled={qSubmitting}
+                      className="w-full py-3 rounded-full bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#1E4D73] inline-flex items-center justify-center gap-2 disabled:opacity-60"
                     >
-                      Submit Question
+                      {qSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>{qSubmitting ? 'Submitting...' : 'Submit Question'}</span>
                     </button>
                   </form>
                 )}
@@ -667,36 +807,56 @@ export function ArticlesLibraryPage({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {filteredVideos.map((vid) => (
-                <button
+                <div
                   key={vid.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setActiveVideo(vid)}
-                  className="group text-left lk-vintage-card rounded-2xl overflow-hidden"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveVideo(vid);
+                    }
+                  }}
+                  className="group text-left lk-vintage-card rounded-2xl overflow-hidden cursor-pointer flex flex-col justify-between"
                 >
-                  <div className="relative aspect-[16/10] bg-[#163B59] overflow-hidden">
-                    <img
-                      src={vid.thumbnailUrl || getInstantThumbnailFromVideoUrl(vid.videoUrl) || PHOTOS.heroLighthouse}
-                      alt={vid.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
-                    />
-                    <div className="absolute inset-0 bg-[#163B59]/35 flex items-center justify-center">
-                      <span className="w-12 h-12 rounded-full bg-[#D8C19B] text-[#163B59] flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
-                        <Play className="w-4 h-4 fill-current ml-0.5" />
+                  <div>
+                    <div className="relative aspect-[16/10] bg-[#163B59] overflow-hidden">
+                      <img
+                        src={vid.thumbnailUrl || getInstantThumbnailFromVideoUrl(vid.videoUrl) || PHOTOS.heroLighthouse}
+                        alt={vid.title}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+                      />
+                      <div className="absolute inset-0 bg-[#163B59]/35 flex items-center justify-center">
+                        <span className="w-12 h-12 rounded-full bg-[#D8C19B] text-[#163B59] flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
+                          <Play className="w-4 h-4 fill-current ml-0.5" />
+                        </span>
+                      </div>
+                      <span className="absolute bottom-3 right-3 px-2.5 py-0.5 rounded-full bg-[#163B59]/90 text-white text-[11px] tabular-nums">
+                        {vid.duration}
                       </span>
                     </div>
-                    <span className="absolute bottom-3 right-3 px-2.5 py-0.5 rounded-full bg-[#163B59]/90 text-white text-[11px] tabular-nums">
-                      {vid.duration}
+                    <div className="p-6 space-y-2">
+                      <p className="text-xs text-[#7A6238] font-medium">
+                        {vid.category} · {vid.publishedDate}
+                      </p>
+                      <h2 className="font-serif font-semibold text-2xl text-[#163B59] leading-snug">{vid.title}</h2>
+                      <p className="text-xs sm:text-sm text-[#45637A] line-clamp-2 leading-relaxed">{vid.description}</p>
+                    </div>
+                  </div>
+                  <div className="px-6 pb-5 pt-3 border-t border-[#EDE4D3] flex items-center justify-between">
+                    <EngagementStatsStrip
+                      targetType="video"
+                      itemId={vid.id}
+                      compact
+                      onCommentClick={() => setActiveVideo(vid)}
+                    />
+                    <span className="text-xs font-semibold text-[#163B59] group-hover:text-[#4B84A6]">
+                      Watch &amp; Discuss →
                     </span>
                   </div>
-                  <div className="p-6 space-y-2">
-                    <p className="text-xs text-[#7A6238] font-medium">
-                      {vid.category} · {vid.publishedDate}
-                    </p>
-                    <h2 className="font-serif font-semibold text-2xl text-[#163B59] leading-snug">{vid.title}</h2>
-                    <p className="text-xs sm:text-sm text-[#45637A] line-clamp-2 leading-relaxed">{vid.description}</p>
-                  </div>
-                </button>
+                </div>
               ))}
             </div>
           )
@@ -705,16 +865,24 @@ export function ArticlesLibraryPage({
         {/* Editorial Article Grid */}
         {!isQuestionsCategory && !isVideosTab && paginatedArticles.length === 0 ? (
           <div className="py-16 px-6 text-center space-y-4">
-            <p className="font-serif text-3xl text-[#163B59]">No articles found.</p>
-            <p className="text-sm text-[#45637A]">Try another keyword or explore a different category.</p>
+            <p className="font-serif text-3xl text-[#163B59]">
+              {selectedCat === 'Saved' ? 'No saved essays yet.' : 'No articles found.'}
+            </p>
+            <p className="text-sm text-[#45637A]">
+              {selectedCat === 'Saved'
+                ? 'Click Save on any essay to keep it in your personal reading library.'
+                : 'Try clearing the date filter, using another keyword, or exploring a different category.'}
+            </p>
             <button
               type="button"
               onClick={() => {
                 setSearchQuery('');
+                setDateFilter('all');
+                setExactDate('');
                 setSelectedCat('All');
                 onNavigate('articles');
               }}
-              className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs font-semibold"
+              className="cursor-pointer px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs font-semibold hover:bg-[#1E4D73] shadow-sm active:scale-[0.98] transition-all"
             >
               Show All Articles
             </button>
@@ -723,49 +891,87 @@ export function ArticlesLibraryPage({
           !isQuestionsCategory && !isVideosTab && (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                {paginatedArticles.map((article) => (
-                  <div
-                    key={article.id}
-                    className="flex flex-col justify-between lk-vintage-card rounded-2xl overflow-hidden"
-                  >
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('article', article.slug)}
-                        className="relative block w-full aspect-[16/10] overflow-hidden bg-[#E9E0CE] group"
-                      >
-                        <img
-                          src={article.imageUrl}
-                          alt={article.title}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+                {paginatedArticles.map((article) => {
+                  const isSavedCard = savedArticleIds.includes(article.id);
+                  return (
+                    <div
+                      key={article.id}
+                      className="flex flex-col justify-between lk-vintage-card rounded-2xl overflow-hidden"
+                    >
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('article', article.slug)}
+                          className="cursor-pointer relative block w-full aspect-[16/10] overflow-hidden bg-[#E9E0CE] group"
+                        >
+                          <img
+                            src={article.imageUrl}
+                            alt={article.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+                          />
+                          <div className="pointer-events-none absolute inset-2.5 rounded-xl border border-white/25" aria-hidden="true" />
+                        </button>
+                        <div className="p-6 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs text-[#7A6238] font-medium">
+                              {article.category} · <span className="tabular-nums">{article.publishedDate}</span> · {article.readTime}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => toggleSaveArticle(article.id)}
+                              aria-pressed={isSavedCard}
+                              title={isSavedCard ? 'Remove from Saved' : 'Save essay'}
+                              className={`cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all shrink-0 active:scale-95 ${
+                                isSavedCard
+                                  ? 'bg-[#163B59] text-white border-[#163B59] hover:bg-[#1E4D73]'
+                                  : 'bg-[#FBF9F4] text-[#163B59] border-[#D8C19B] hover:border-[#163B59] hover:bg-[#E9E0CE]/70'
+                              }`}
+                            >
+                              {isSavedCard ? <Check className="w-3 h-3" /> : <Bookmark className="w-3 h-3" />}
+                              <span>{isSavedCard ? 'Saved' : 'Save'}</span>
+                            </button>
+                          </div>
+                          <h2 className="font-serif text-2xl font-semibold text-[#163B59] leading-snug">
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('article', article.slug)}
+                              className="cursor-pointer text-left hover:text-[#4B84A6] transition-colors"
+                            >
+                              {article.title}
+                            </button>
+                          </h2>
+                          <p className="text-xs sm:text-sm text-[#45637A] line-clamp-3 leading-relaxed">
+                            {article.excerpt}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="px-6 pb-6 pt-3.5 border-t border-[#EDE4D3] space-y-3">
+                        <EngagementStatsStrip
+                          targetType="article"
+                          itemId={article.id}
+                          baseViews={article.views}
+                          compact
+                          onCommentClick={() => onNavigate('article', article.slug)}
                         />
-                        <div className="pointer-events-none absolute inset-2.5 rounded-xl border border-white/25" aria-hidden="true" />
-                      </button>
-                      <div className="p-6 space-y-2.5">
-                        <p className="text-xs text-[#7A6238] font-medium">
-                          {article.category} · {article.publishedDate} · {article.readTime}
-                        </p>
-                        <h2 className="font-serif text-2xl font-semibold text-[#163B59] leading-snug">
-                          {article.title}
-                        </h2>
-                        <p className="text-xs sm:text-sm text-[#45637A] line-clamp-3 leading-relaxed">
-                          {article.excerpt}
-                        </p>
+                        <div className="flex items-center justify-between pt-1">
+                          {article.author.trim() ? (
+                            <span className="text-xs text-[#5E778B] font-medium">{article.author}</span>
+                          ) : (
+                            <span />
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('article', article.slug)}
+                            className="cursor-pointer text-xs font-semibold text-[#163B59] hover:text-[#4B84A6] underline underline-offset-4"
+                          >
+                            Read More &rsaquo;
+                          </button>
+                        </div>
                       </div>
                     </div>
-                    <div className="px-6 pb-6 pt-4 border-t border-[#EDE4D3] flex items-center justify-between">
-                      <span className="text-xs text-[#5E778B] font-medium">{article.author}</span>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('article', article.slug)}
-                        className="text-xs font-semibold text-[#163B59] hover:text-[#4B84A6] underline underline-offset-4"
-                      >
-                        Read More &rsaquo;
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {totalPages > 1 && (

@@ -61,7 +61,7 @@ service cloud.firestore {
         && isValidString(data.excerpt, 5, 600)
         && isValidString(data.content, 10, 200000)
         && data.category in ['Inspirational', 'Wisdom', 'Healing', 'Society', 'Faith', 'Poetic Psalms', 'Questions']
-        && isValidString(data.author, 2, 100)
+        && isValidString(data.author, 0, 100)
         && isValidString(data.publishedDate, 4, 40)
         && isValidString(data.readTime, 2, 40)
         && data.status in ['published', 'draft', 'scheduled']
@@ -233,6 +233,15 @@ service cloud.firestore {
         && (!('bibleTranslation' in data) || isValidString(data.bibleTranslation, 0, 120));
     }
 
+    function isValidEngagement(data) {
+      return data.keys().hasAll(['targetType', 'views', 'likes'])
+        && data.keys().hasOnly(['targetType', 'views', 'likes', 'updatedAt'])
+        && data.targetType in ['article', 'video', 'dailyVerse', 'prayer', 'bibleStudy', 'question']
+        && data.views is number && data.views >= 0
+        && data.likes is number && data.likes >= 0
+        && (!('updatedAt' in data) || isValidString(data.updatedAt, 0, 60));
+    }
+
     // Bible Study Guides
     match /bibleStudies/{studyId} {
       allow get: if isValidId(studyId);
@@ -314,7 +323,7 @@ service cloud.firestore {
       allow create: if isValidId(commentId)
         && isValidComment(incoming())
         && (incoming().authorUid == 'guest' || (isSignedIn() && incoming().authorUid == request.auth.uid))
-        && incoming().status == 'pending';
+        && (incoming().status == 'pending' || isAdmin());
       allow update: if isValidId(commentId) && isAdmin() && isValidComment(incoming());
       allow delete: if isValidId(commentId) && isAdmin();
     }
@@ -393,6 +402,30 @@ service cloud.firestore {
       allow list: if true;
       allow create, update: if isValidId(settingId) && isAdmin() && isValidSettings(incoming());
       allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    // Public Content Engagement (Views & Likes)
+    match /engagement/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create: if isValidId(itemId)
+        && isValidEngagement(incoming())
+        && incoming().views <= 1
+        && incoming().likes <= 1;
+      allow update: if isValidId(itemId)
+        && isValidEngagement(incoming())
+        && (
+          isAdmin() ||
+          (
+            incoming().targetType == existing().targetType
+            && incoming().diff(existing()).affectedKeys().hasOnly(['views', 'likes', 'updatedAt'])
+            && incoming().views >= existing().views
+            && incoming().views <= existing().views + 1
+            && incoming().likes >= existing().likes - 1
+            && incoming().likes <= existing().likes + 1
+          )
+        );
+      allow delete: if isValidId(itemId) && isAdmin();
     }
   }
 }

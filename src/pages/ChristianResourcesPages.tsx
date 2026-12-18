@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Loader2,
   Play,
   Send,
   Users,
@@ -26,6 +27,7 @@ import { usePlatform } from '../context/PlatformContext';
 import { OperationType, db, handleFirestoreError } from '../lib/firebase';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { VideoPlayerModal } from '../components/VideoPlayerModal';
+import { EngagementStatsStrip, ItemCommentsSection } from '../components/EngagementBar';
 import { getInstantThumbnailFromVideoUrl } from '../lib/videoUtils';
 
 interface ResourceProps {
@@ -61,6 +63,7 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
     joinedCommunityIds,
     toggleJoinCommunity,
     submitContactMessage,
+    recordEngagementView,
   } = usePlatform();
 
   // Bible study state
@@ -70,11 +73,13 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
   const selectedBook: BibleBookStudy | undefined =
     bibleStudies.find((b) => b.id === selectedBookId) || bibleStudies[0];
 
-  // Daily verse copy state
+  // Daily verse copy & expandable archive comments
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [openVerseComments, setOpenVerseComments] = useState<Record<string, boolean>>({});
 
-  // Prayer filter
+  // Prayer filter & expandable prayer comments
   const [prayerCategory, setPrayerCategory] = useState('All');
+  const [openPrayerComments, setOpenPrayerComments] = useState<Record<string, boolean>>({});
 
   // Video modal & filter
   const [videoCategory, setVideoCategory] = useState('All');
@@ -86,6 +91,7 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
   const [guestName, setGuestName] = useState('');
   const [newPostText, setNewPostText] = useState('');
   const [postError, setPostError] = useState('');
+  const [postingCommunity, setPostingCommunity] = useState(false);
 
   // Contact form
   const [contactName, setContactName] = useState('');
@@ -94,6 +100,16 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
   const [contactMessage, setContactMessage] = useState('');
   const [contactStatus, setContactStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [contactErr, setContactErr] = useState('');
+
+  const todayDailyVerse = dailyVerses.find((v) => v.isToday) || dailyVerses[0];
+
+  useEffect(() => {
+    if (route === 'bible-study' && selectedBook?.id) {
+      void recordEngagementView('bibleStudy', selectedBook.id);
+    } else if (route === 'daily-verse' && todayDailyVerse?.id) {
+      void recordEngagementView('dailyVerse', todayDailyVerse.id);
+    }
+  }, [route, selectedBook?.id, todayDailyVerse?.id, recordEngagementView]);
 
   useEffect(() => {
     if (route !== 'communities' || !activeCommunityId) return;
@@ -293,12 +309,21 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
 
           {selectedBook && (
             <div className="lg:col-span-8 lk-folio-panel rounded-2xl p-7 sm:p-10 space-y-7">
-              <div className="space-y-2">
-                <p className="font-engraved text-[11px] uppercase tracking-[0.18em] text-[#7A6238] font-semibold">
-                  {selectedBook.testament} · {selectedBook.group}
-                </p>
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="font-engraved text-[11px] uppercase tracking-[0.18em] text-[#7A6238] font-semibold">
+                    {selectedBook.testament} · {selectedBook.group}
+                  </p>
+                  <EngagementStatsStrip
+                    targetType="bibleStudy"
+                    itemId={selectedBook.id}
+                    onCommentClick={() =>
+                      document.getElementById('bible-study-comments')?.scrollIntoView({ behavior: 'smooth' })
+                    }
+                  />
+                </div>
                 <h2 className="font-serif font-semibold text-4xl sm:text-5xl text-[#163B59]">{selectedBook.title}</h2>
-                <p className="text-[#2E4D66] leading-relaxed pt-2 text-sm sm:text-base">{selectedBook.introduction}</p>
+                <p className="text-[#2E4D66] leading-relaxed pt-1 text-sm sm:text-base">{selectedBook.introduction}</p>
               </div>
 
               <div className="lk-limestone-panel rounded-2xl p-6 sm:p-7 space-y-2">
@@ -328,6 +353,16 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
                     <li key={q}>{q}</li>
                   ))}
                 </ul>
+              </div>
+
+              <div id="bible-study-comments" className="pt-6 border-t border-[#D8C19B]">
+                <ItemCommentsSection
+                  targetType="bibleStudy"
+                  itemId={selectedBook.id}
+                  itemTitle={`Bible Study: ${selectedBook.title}`}
+                  heading={`${selectedBook.title} Study Comments`}
+                  placeholder="Share your study notes, questions, or insights on this book..."
+                />
               </div>
             </div>
           )}
@@ -372,7 +407,17 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
             <p className="text-sm sm:text-base text-[#DCE7F0] leading-relaxed max-w-2xl mx-auto">
               {today.reflection}
             </p>
-            <div className="pt-3 flex flex-wrap justify-center gap-3.5">
+            <div className="flex justify-center pt-1">
+              <EngagementStatsStrip
+                targetType="dailyVerse"
+                itemId={today.id}
+                tone="dark"
+                onCommentClick={() =>
+                  document.getElementById('daily-verse-comments')?.scrollIntoView({ behavior: 'smooth' })
+                }
+              />
+            </div>
+            <div className="pt-2 flex flex-wrap justify-center gap-3.5">
               <button
                 type="button"
                 onClick={() => handleCopy(today.id, today.text, today.reference)}
@@ -398,19 +443,65 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
             <p className="text-sm sm:text-base text-[#163B59] leading-relaxed">{today.chapterSummary}</p>
           </div>
 
+          <div id="daily-verse-comments" className="lk-folio-panel rounded-2xl p-6 sm:p-8">
+            <ItemCommentsSection
+              targetType="dailyVerse"
+              itemId={today.id}
+              itemTitle={`Daily Word: ${today.reference}`}
+              heading="Reflections & Comments on Today’s Word"
+              placeholder="Share how this Scripture speaks to your day..."
+            />
+          </div>
+
           <div className="space-y-5">
             <h2 className="font-serif font-semibold text-3xl sm:text-4xl text-[#163B59]">Daily Word Archive</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {archive.map((v) => (
-                <div key={v.id} className="lk-vintage-card rounded-2xl p-6 sm:p-7 space-y-3">
-                  <div className="flex items-center justify-between font-engraved text-[11px] uppercase tracking-[0.16em] text-[#7A6238] pb-2 border-b border-[#EDE4D3]">
-                    <span className="font-semibold text-[#163B59]">{v.reference}</span>
-                    <span className="tabular-nums">{v.scheduledDate}</span>
+              {archive.map((v) => {
+                const isOpen = Boolean(openVerseComments[v.id]);
+                return (
+                  <div key={v.id} className="lk-vintage-card rounded-2xl p-6 sm:p-7 space-y-3.5">
+                    <div className="flex items-center justify-between font-engraved text-[11px] uppercase tracking-[0.16em] text-[#7A6238] pb-2 border-b border-[#EDE4D3]">
+                      <span className="font-semibold text-[#163B59]">{v.reference}</span>
+                      <span className="tabular-nums">{v.scheduledDate}</span>
+                    </div>
+                    <p className="font-serif italic text-2xl text-[#163B59] leading-snug">“{v.text}”</p>
+                    <p className="text-xs sm:text-sm text-[#45637A] leading-relaxed">{v.reflection}</p>
+                    <div className="pt-2 border-t border-[#EDE4D3] flex flex-wrap items-center justify-between gap-2">
+                      <EngagementStatsStrip
+                        targetType="dailyVerse"
+                        itemId={v.id}
+                        compact
+                        onCommentClick={() => {
+                          void recordEngagementView('dailyVerse', v.id);
+                          setOpenVerseComments((prev) => ({ ...prev, [v.id]: !prev[v.id] }));
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void recordEngagementView('dailyVerse', v.id);
+                          setOpenVerseComments((prev) => ({ ...prev, [v.id]: !prev[v.id] }));
+                        }}
+                        className="text-xs font-semibold text-[#163B59] hover:text-[#4B84A6] underline underline-offset-4"
+                      >
+                        {isOpen ? 'Hide Comments' : 'Add / View Comments'}
+                      </button>
+                    </div>
+                    {isOpen && (
+                      <div className="pt-3 border-t border-[#EDE4D3]">
+                        <ItemCommentsSection
+                          targetType="dailyVerse"
+                          itemId={v.id}
+                          itemTitle={`Daily Word: ${v.reference}`}
+                          compact
+                          hideStatsHeader
+                          placeholder="Share a reflection on this verse..."
+                        />
+                      </div>
+                    )}
                   </div>
-                  <p className="font-serif italic text-2xl text-[#163B59] leading-snug">“{v.text}”</p>
-                  <p className="text-xs sm:text-sm text-[#45637A] leading-relaxed">{v.reflection}</p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
@@ -457,21 +548,59 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
             ))}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-            {filtered.map((p) => (
-              <div key={p.id} className="lk-vintage-card rounded-2xl p-7 flex flex-col justify-between space-y-4">
-                <div className="space-y-3">
-                  <div className="font-engraved text-[11px] uppercase tracking-[0.14em] text-[#7A6238] font-medium pb-2 border-b border-[#EDE4D3]">
-                    {p.category} · {p.scriptureRef}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 items-start">
+            {filtered.map((p) => {
+              const isOpen = Boolean(openPrayerComments[p.id]);
+              return (
+                <div key={p.id} className="lk-vintage-card rounded-2xl p-7 flex flex-col justify-between space-y-4">
+                  <div className="space-y-3">
+                    <div className="font-engraved text-[11px] uppercase tracking-[0.14em] text-[#7A6238] font-medium pb-2 border-b border-[#EDE4D3]">
+                      {p.category} · {p.scriptureRef}
+                    </div>
+                    <h2 className="font-serif font-semibold text-2xl text-[#163B59]">{p.title}</h2>
+                    <p className="text-sm text-[#2E4D66] leading-relaxed whitespace-pre-line">{p.body}</p>
                   </div>
-                  <h2 className="font-serif font-semibold text-2xl text-[#163B59]">{p.title}</h2>
-                  <p className="text-sm text-[#2E4D66] leading-relaxed whitespace-pre-line">{p.body}</p>
+                  <div className="space-y-3 pt-2 border-t border-[#EDE4D3]">
+                    <p className="font-serif italic text-xs text-[#7A6238]">
+                      Scripture Anchor · {p.scriptureRef}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <EngagementStatsStrip
+                        targetType="prayer"
+                        itemId={p.id}
+                        compact
+                        onCommentClick={() => {
+                          void recordEngagementView('prayer', p.id);
+                          setOpenPrayerComments((prev) => ({ ...prev, [p.id]: !prev[p.id] }));
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void recordEngagementView('prayer', p.id);
+                          setOpenPrayerComments((prev) => ({ ...prev, [p.id]: !prev[p.id] }));
+                        }}
+                        className="text-xs font-semibold text-[#163B59] hover:text-[#4B84A6] underline underline-offset-4"
+                      >
+                        {isOpen ? 'Hide Comments' : 'Comments & Amen'}
+                      </button>
+                    </div>
+                    {isOpen && (
+                      <div className="pt-3 border-t border-[#EDE4D3]">
+                        <ItemCommentsSection
+                          targetType="prayer"
+                          itemId={p.id}
+                          itemTitle={`Prayer: ${p.title}`}
+                          compact
+                          hideStatsHeader
+                          placeholder="Leave a prayer note or Amen..."
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <p className="font-serif italic text-xs text-[#7A6238] pt-2 border-t border-[#EDE4D3]">
-                  Scripture Anchor · {p.scriptureRef}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
@@ -518,37 +647,57 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {filtered.map((vid) => (
-              <button
+              <div
                 key={vid.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => setActiveVideo(vid)}
-                className="group text-left lk-vintage-card rounded-2xl overflow-hidden"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveVideo(vid);
+                  }
+                }}
+                className="group text-left lk-vintage-card rounded-2xl overflow-hidden cursor-pointer flex flex-col justify-between"
               >
-                <div className="relative aspect-[16/10] bg-[#163B59] overflow-hidden">
-                  <img
-                    src={vid.thumbnailUrl || getInstantThumbnailFromVideoUrl(vid.videoUrl) || PHOTOS.heroLighthouse}
-                    alt={vid.title}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
-                  />
-                  <div className="pointer-events-none absolute inset-2.5 rounded-xl border border-white/30" aria-hidden="true" />
-                  <div className="absolute inset-0 bg-[#163B59]/35 flex items-center justify-center">
-                    <span className="w-12 h-12 rounded-full bg-[#D8C19B] text-[#163B59] flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
-                      <Play className="w-4 h-4 fill-current ml-0.5" />
+                <div>
+                  <div className="relative aspect-[16/10] bg-[#163B59] overflow-hidden">
+                    <img
+                      src={vid.thumbnailUrl || getInstantThumbnailFromVideoUrl(vid.videoUrl) || PHOTOS.heroLighthouse}
+                      alt={vid.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+                    />
+                    <div className="pointer-events-none absolute inset-2.5 rounded-xl border border-white/30" aria-hidden="true" />
+                    <div className="absolute inset-0 bg-[#163B59]/35 flex items-center justify-center">
+                      <span className="w-12 h-12 rounded-full bg-[#D8C19B] text-[#163B59] flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
+                        <Play className="w-4 h-4 fill-current ml-0.5" />
+                      </span>
+                    </div>
+                    <span className="absolute bottom-3 right-3 px-2.5 py-0.5 rounded-full bg-[#163B59]/90 text-white text-[11px] tabular-nums">
+                      {vid.duration}
                     </span>
                   </div>
-                  <span className="absolute bottom-3 right-3 px-2.5 py-0.5 rounded-full bg-[#163B59]/90 text-white text-[11px] tabular-nums">
-                    {vid.duration}
+                  <div className="p-6 space-y-2">
+                    <p className="font-engraved text-[11px] uppercase tracking-[0.14em] text-[#7A6238]">
+                      {vid.category} · {vid.publishedDate}
+                    </p>
+                    <h2 className="font-serif font-semibold text-2xl text-[#163B59] leading-snug">{vid.title}</h2>
+                    <p className="text-xs sm:text-sm text-[#45637A] line-clamp-2 leading-relaxed">{vid.description}</p>
+                  </div>
+                </div>
+                <div className="px-6 pb-5 pt-3 border-t border-[#EDE4D3] flex items-center justify-between">
+                  <EngagementStatsStrip
+                    targetType="video"
+                    itemId={vid.id}
+                    compact
+                    onCommentClick={() => setActiveVideo(vid)}
+                  />
+                  <span className="text-xs font-semibold text-[#163B59] group-hover:text-[#4B84A6]">
+                    Watch &amp; Discuss →
                   </span>
                 </div>
-                <div className="p-6 space-y-2">
-                  <p className="font-engraved text-[11px] uppercase tracking-[0.14em] text-[#7A6238]">
-                    {vid.category} · {vid.publishedDate}
-                  </p>
-                  <h2 className="font-serif font-semibold text-2xl text-[#163B59] leading-snug">{vid.title}</h2>
-                  <p className="text-xs sm:text-sm text-[#45637A] line-clamp-2 leading-relaxed">{vid.description}</p>
-                </div>
-              </button>
+              </div>
             ))}
           </div>
         </div>
@@ -568,6 +717,7 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
       e.preventDefault();
       if (!guestName.trim() || !newPostText.trim()) return;
       setPostError('');
+      setPostingCommunity(true);
       const postId = `post-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const payload: CommunityPost = {
         id: postId,
@@ -588,6 +738,8 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
       } catch (err) {
         setPostError('Unable to post right now.');
         handleFirestoreError(err, OperationType.CREATE, `communities/${activeGroup.id}/posts/${postId}`);
+      } finally {
+        setPostingCommunity(false);
       }
     };
 
@@ -679,10 +831,15 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
                   />
                   <button
                     type="submit"
-                    className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5 hover:bg-[#1E4D73] transition-colors"
+                    disabled={postingCommunity}
+                    className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5 hover:bg-[#1E4D73] transition-colors disabled:opacity-60"
                   >
-                    <span>Post</span>
-                    <Send className="w-3.5 h-3.5" />
+                    {postingCommunity ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
+                    )}
+                    <span>{postingCommunity ? 'Posting...' : 'Post'}</span>
                   </button>
                 </div>
               </form>
@@ -832,9 +989,10 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
                 <button
                   type="submit"
                   disabled={contactStatus === 'sending'}
-                  className="px-7 py-3 rounded-full bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#1E4D73]"
+                  className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-full bg-[#163B59] text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#1E4D73] disabled:opacity-60"
                 >
-                  {contactStatus === 'sending' ? 'Sending...' : 'Send Message'}
+                  {contactStatus === 'sending' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{contactStatus === 'sending' ? 'Sending...' : 'Send Message'}</span>
                 </button>
               </form>
             )}

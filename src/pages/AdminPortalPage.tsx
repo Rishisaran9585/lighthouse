@@ -10,6 +10,7 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Layers,
+  Loader2,
   Lock,
   LogOut,
   MessageSquare,
@@ -181,6 +182,8 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [toast, setToast] = useState<string>('');
   const [seeding, setSeeding] = useState(false);
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Article / Blog Editor State
   const [editingArticle, setEditingArticle] = useState<ArticleRecord | null>(null);
@@ -275,6 +278,26 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!adminToken) return;
+    let active = true;
+    fetch('/api/admin/verify', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    })
+      .then((res) => {
+        if (active && res.status === 401) {
+          setAdminToken(null);
+          setAuthError('Your admin passcode session expired after a server restart. Please sign in again.');
+        }
+      })
+      .catch(() => {
+        // Ignore transient offline error
+      });
+    return () => {
+      active = false;
+    };
+  }, [adminToken, setAdminToken]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -433,9 +456,10 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
               <button
                 type="submit"
                 disabled={authBusy}
-                className="w-full py-3 rounded-full bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#E9E0CE] transition-colors disabled:opacity-60"
+                className="w-full py-3 rounded-full bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#E9E0CE] transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2"
               >
-                {authBusy ? 'Initializing...' : 'Initialize & Open Admin Panel'}
+                {authBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{authBusy ? 'Initializing...' : 'Initialize & Open Admin Panel'}</span>
               </button>
             </form>
           ) : (
@@ -468,9 +492,10 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
               <button
                 type="submit"
                 disabled={authBusy}
-                className="w-full py-3 rounded-full bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#E9E0CE] transition-colors disabled:opacity-60"
+                className="w-full py-3 rounded-full bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#E9E0CE] transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2"
               >
-                {authBusy ? 'Signing In...' : 'Sign In to Admin Panel'}
+                {authBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{authBusy ? 'Signing In...' : 'Sign In to Admin Panel'}</span>
               </button>
             </form>
           )}
@@ -508,7 +533,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       excerpt: '',
       content: '<h2>Opening Reflection</h2><p>Begin writing your article or paste formatted text here...</p>',
       category: 'Inspirational',
-      author: 'Pramod Creohub',
+      author: '',
       publishedDate: new Date().toISOString().slice(0, 10),
       readTime: '3 min read',
       imageUrl: PHOTOS.inspirational,
@@ -526,16 +551,21 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
   const handleSaveArticle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingArticle) return;
+    setSaveError(null);
 
     const cleanTitle = editingArticle.title.trim();
     if (cleanTitle.length < 2) {
-      showToast('Please enter an article title (at least 2 characters).');
+      const msg = 'Please enter an article title (at least 2 characters).';
+      setSaveError(msg);
+      showToast(msg);
       return;
     }
 
     const plainBody = extractPlainTextFromContent(editingArticle.content);
     if (plainBody.length < 5 || editingArticle.content.trim().length < 10) {
-      showToast('Please enter article content (at least 10 characters).');
+      const msg = 'Please enter article content (at least 10 characters).';
+      setSaveError(msg);
+      showToast(msg);
       return;
     }
 
@@ -551,8 +581,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
           : 'Editorial reflection from Lighthouse Keyes.';
     const cleanExcerpt = derivedExcerpt.slice(0, 600);
 
-    const rawAuthor = editingArticle.author.trim();
-    const cleanAuthor = (rawAuthor.length >= 2 ? rawAuthor : 'Lighthouse Keyes').slice(0, 100);
+    const cleanAuthor = editingArticle.author.trim().slice(0, 100);
 
     const rawReadTime = editingArticle.readTime.trim();
     const cleanReadTime = (rawReadTime.length >= 2 ? rawReadTime : '3 min read').slice(0, 40);
@@ -574,6 +603,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
 
     const extractedSubheadings = extractSubheadingsFromContent(editingArticle.content);
 
+    setSavingKey('article');
     try {
       await saveArticle({
         ...editingArticle,
@@ -588,19 +618,34 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
         scriptureRefs: editingArticle.scriptureRefs.slice(0, 20),
         subheadings: extractedSubheadings,
       });
+      setSaveError(null);
       setEditingArticle(null);
       showToast('Article published and saved.');
     } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Unable to save article. Check permissions.');
+      const msg = err instanceof Error ? err.message : 'Unable to save article. Check permissions.';
+      setSaveError(msg);
+      showToast(msg);
+    } finally {
+      setSavingKey(null);
     }
   };
 
   const handleSaveStudy = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingStudy || !editingStudy.title.trim()) return;
-    await saveBibleStudy(editingStudy);
-    setEditingStudy(null);
-    showToast('Bible Study guide saved.');
+    setSaveError(null);
+    setSavingKey('study');
+    try {
+      await saveBibleStudy(editingStudy);
+      setEditingStudy(null);
+      showToast('Bible Study guide saved.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to save Bible study.';
+      setSaveError(msg);
+      showToast(msg);
+    } finally {
+      setSavingKey(null);
+    }
   };
 
   const readCompressedImageDataUrl = (file: File): Promise<string> =>
@@ -654,6 +699,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     const safeTitle = (rawTitle.length >= 2 ? rawTitle : 'Editorial Image').slice(0, 140);
     const safeAlt = (rawAlt.length >= 2 ? rawAlt : safeTitle).slice(0, 300);
 
+    setSavingKey('image-link');
     try {
       await addMediaAsset({
         id: `media-link-${Date.now()}`,
@@ -670,6 +716,8 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       showToast('Image link added to Media Library.');
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Could not save image link.');
+    } finally {
+      setSavingKey(null);
     }
   };
 
@@ -863,64 +911,99 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
   const handleSaveVerse = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newVerse.reference.trim() || !newVerse.text.trim()) return;
-    await saveDailyVerse({ ...newVerse, id: `verse-${Date.now()}` });
-    setNewVerse({
-      id: `verse-${Date.now()}`,
-      reference: '',
-      text: '',
-      reflection: '',
-      chapterSummary: '',
-      scheduledDate: new Date().toISOString().slice(0, 10),
-      isToday: true,
-    });
-    showToast('Daily Word published.');
+    setSavingKey('verse');
+    try {
+      await saveDailyVerse({ ...newVerse, id: `verse-${Date.now()}` });
+      setNewVerse({
+        id: `verse-${Date.now()}`,
+        reference: '',
+        text: '',
+        reflection: '',
+        chapterSummary: '',
+        scheduledDate: new Date().toISOString().slice(0, 10),
+        isToday: true,
+      });
+      showToast('Daily Word published.');
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Unable to save daily word.');
+    } finally {
+      setSavingKey(null);
+    }
   };
 
   const handleSavePrayer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPrayer.title.trim() || !newPrayer.body.trim()) return;
-    await savePrayer({ ...newPrayer, id: `prayer-${Date.now()}` });
-    setNewPrayer({
-      id: `prayer-${Date.now()}`,
-      title: '',
-      category: 'Morning Prayers',
-      scriptureRef: '',
-      body: '',
-      featured: false,
-    });
-    showToast('Prayer published.');
+    setSavingKey('prayer');
+    try {
+      await savePrayer({ ...newPrayer, id: `prayer-${Date.now()}` });
+      setNewPrayer({
+        id: `prayer-${Date.now()}`,
+        title: '',
+        category: 'Morning Prayers',
+        scriptureRef: '',
+        body: '',
+        featured: false,
+      });
+      showToast('Prayer published.');
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Unable to save prayer.');
+    } finally {
+      setSavingKey(null);
+    }
   };
 
   const handleSaveVideo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingVideo || !editingVideo.title.trim() || !editingVideo.videoUrl.trim()) return;
-    await saveVideo(editingVideo);
-    setEditingVideo(null);
-    showToast('Video saved.');
+    setSavingKey('video');
+    try {
+      await saveVideo(editingVideo);
+      setEditingVideo(null);
+      showToast('Video saved.');
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Unable to save video.');
+    } finally {
+      setSavingKey(null);
+    }
   };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    await saveSettings(settingsForm);
-    showToast('Website settings updated.');
+    setSavingKey('settings');
+    try {
+      await saveSettings(settingsForm);
+      showToast('Website settings updated.');
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Unable to save settings.');
+    } finally {
+      setSavingKey(null);
+    }
   };
 
   const handleChangeAdminPass = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adminToken) return;
     setPassNotice('');
-    const res = await fetch('/api/admin/change-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ newPassword: newAdminPass }),
-    });
-    const data = (await res.json()) as { ok?: boolean; error?: string };
-    if (!res.ok) {
-      setPassNotice(data.error || 'Could not update passcode.');
-      return;
+    setSavingKey('passcode');
+    try {
+      const res = await fetch('/api/admin/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ newPassword: newAdminPass }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok) {
+        setPassNotice(data.error || 'Could not update passcode.');
+        return;
+      }
+      setNewAdminPass('');
+      setPassNotice('Admin passcode updated.');
+    } catch {
+      setPassNotice('Could not update passcode.');
+    } finally {
+      setSavingKey(null);
     }
-    setNewAdminPass('');
-    setPassNotice('Admin passcode updated.');
   };
 
   const handleSaveAnalyticsId = async (e: React.FormEvent) => {
@@ -931,27 +1014,32 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       return;
     }
     setGaNotice('');
+    setSavingKey('analytics');
     try {
-      localStorage.setItem('lh_ga_measurement_id', cleaned);
-    } catch {
-      // Ignore storage limits
-    }
-    window.dispatchEvent(new CustomEvent('lk-ga-updated', { detail: cleaned }));
-
-    if (adminToken) {
-      const res = await fetch('/api/admin/analytics-config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-        body: JSON.stringify({ gaMeasurementId: cleaned }),
-      });
-      const data = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok) {
-        setGaNotice(data.error || 'Saved locally, but server sync failed.');
-        return;
+      try {
+        localStorage.setItem('lh_ga_measurement_id', cleaned);
+      } catch {
+        // Ignore storage limits
       }
+      window.dispatchEvent(new CustomEvent('lk-ga-updated', { detail: cleaned }));
+
+      if (adminToken) {
+        const res = await fetch('/api/admin/analytics-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+          body: JSON.stringify({ gaMeasurementId: cleaned }),
+        });
+        const data = (await res.json()) as { ok?: boolean; error?: string };
+        if (!res.ok) {
+          setGaNotice(data.error || 'Saved locally, but server sync failed.');
+          return;
+        }
+      }
+      setGaNotice(cleaned ? `Google Analytics (${cleaned}) is active.` : 'Google Analytics disabled.');
+      showToast('Google Analytics setting saved.');
+    } finally {
+      setSavingKey(null);
     }
-    setGaNotice(cleaned ? `Google Analytics (${cleaned}) is active.` : 'Google Analytics disabled.');
-    showToast('Google Analytics setting saved.');
   };
 
   const tabs: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
@@ -1113,7 +1201,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                     onClick={handleSyncSeed}
                     className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full border border-[#D8C19B] bg-white text-xs font-medium disabled:opacity-45"
                   >
-                    <Database className="w-3.5 h-3.5" />
+                    {seeding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Database className="w-3.5 h-3.5" />}
                     <span>{seeding ? 'Syncing...' : firestoreSeeded ? 'Re-sync Archive' : 'Seed Archive to Firestore'}</span>
                   </button>
                 </div>
@@ -1146,6 +1234,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
               {editingArticle ? (
                 <form
                   onSubmit={handleSaveArticle}
+                  noValidate
                   className="bg-white border border-[#DFD2BA] rounded-xl p-6 sm:p-8 space-y-6"
                 >
                   <div className="flex items-center justify-between pb-4 border-b border-[#DFD2BA]">
@@ -1174,7 +1263,8 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                   {previewArticleMode ? (
                     <div className="bg-[#FBF9F4] rounded-xl p-6 sm:p-8 space-y-4">
                       <p className="text-[11px] uppercase tracking-[0.16em] text-[#7A6238]">
-                        {editingArticle.category} · {editingArticle.author} · {editingArticle.readTime}
+                        {editingArticle.category}
+                        {editingArticle.author.trim() ? ` · ${editingArticle.author.trim()}` : ''} · {editingArticle.readTime}
                       </p>
                       <h1 className="font-serif text-4xl font-normal">{editingArticle.title || 'Untitled'}</h1>
                       <p className="text-sm text-[#2E4D66] italic">{editingArticle.excerpt}</p>
@@ -1250,9 +1340,23 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">Author</label>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="block text-[11px] uppercase tracking-wider text-[#45637A]">
+                              Author (optional)
+                            </label>
+                            {editingArticle.author && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingArticle({ ...editingArticle, author: '' })}
+                                className="cursor-pointer text-[11px] font-medium text-[#7A6238] hover:text-[#163B59] underline underline-offset-2"
+                              >
+                                Clear author
+                              </button>
+                            )}
+                          </div>
                           <input
                             type="text"
+                            placeholder="Leave blank to hide author"
                             value={editingArticle.author}
                             onChange={(e) => setEditingArticle({ ...editingArticle, author: e.target.value })}
                             className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
@@ -1376,8 +1480,14 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                         />
                       </div>
 
+                      {saveError && (
+                        <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-medium text-red-800" role="alert">
+                          {saveError}
+                        </div>
+                      )}
+
                       <div className="flex items-center justify-between pt-2">
-                        <label className="inline-flex items-center gap-2 text-xs text-[#2E4D66]">
+                        <label className="inline-flex items-center gap-2 text-xs text-[#2E4D66] cursor-pointer">
                           <input
                             type="checkbox"
                             checked={editingArticle.featured}
@@ -1388,16 +1498,25 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                         <div className="flex gap-3">
                           <button
                             type="button"
-                            onClick={() => setEditingArticle(null)}
-                            className="px-5 py-2.5 rounded-full border border-[#D8C19B] text-xs font-medium"
+                            onClick={() => {
+                              setSaveError(null);
+                              setEditingArticle(null);
+                            }}
+                            className="cursor-pointer px-5 py-2.5 rounded-full border border-[#D8C19B] bg-white text-xs font-medium hover:bg-[#FBF9F4] hover:border-[#163B59] active:scale-[0.98] transition-all"
                           >
                             Cancel
                           </button>
                           <button
                             type="submit"
-                            className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                            disabled={savingKey === 'article' || uploadingTarget !== null}
+                            className="cursor-pointer inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs uppercase tracking-[0.14em] font-semibold shadow-sm hover:bg-[#1E4D73] hover:shadow-md active:scale-[0.98] transition-all disabled:opacity-60"
                           >
-                            Save &amp; Publish
+                            {savingKey === 'article' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Check className="w-3.5 h-3.5" />
+                            )}
+                            <span>{savingKey === 'article' ? 'Saving...' : 'Save & Publish'}</span>
                           </button>
                         </div>
                       </div>
@@ -1426,7 +1545,8 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                           <div className="min-w-0">
                             <p className="font-serif text-lg truncate">{art.title}</p>
                             <p className="text-xs text-[#7A6238]">
-                              {art.category} · {art.author} · {art.publishedDate} · {art.status}
+                              {art.category}
+                              {art.author.trim() ? ` · ${art.author.trim()}` : ''} · {art.publishedDate} · {art.status}
                             </p>
                           </div>
                         </div>
@@ -1435,9 +1555,10 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                             type="button"
                             onClick={() => {
                               setPreviewArticleMode(false);
+                              setSaveError(null);
                               setEditingArticle(art);
                             }}
-                            className="px-4 py-1.5 rounded-full border border-[#D8C19B] text-xs font-medium hover:border-[#163B59]"
+                            className="cursor-pointer px-4 py-1.5 rounded-full border border-[#D8C19B] bg-white text-xs font-medium hover:border-[#163B59] hover:bg-[#FBF9F4] transition-colors"
                           >
                             Edit
                           </button>
@@ -1587,9 +1708,15 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                     </button>
                     <button
                       type="submit"
-                      className="px-5 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                      disabled={savingKey === 'study'}
+                      className="cursor-pointer inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#163B59] text-white text-xs uppercase tracking-[0.14em] font-semibold shadow-sm hover:bg-[#1E4D73] hover:shadow-md active:scale-[0.98] transition-all disabled:opacity-60"
                     >
-                      Save Bible Study
+                      {savingKey === 'study' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Check className="w-3.5 h-3.5" />
+                      )}
+                      <span>{savingKey === 'study' ? 'Saving...' : 'Save Bible Study'}</span>
                     </button>
                   </div>
                 </form>
@@ -1685,9 +1812,15 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                   </label>
                   <button
                     type="submit"
-                    className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                    disabled={savingKey === 'verse'}
+                    className="cursor-pointer inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs uppercase tracking-[0.14em] font-semibold shadow-sm hover:bg-[#1E4D73] hover:shadow-md active:scale-[0.98] transition-all disabled:opacity-60"
                   >
-                    Publish Daily Word
+                    {savingKey === 'verse' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Check className="w-3.5 h-3.5" />
+                    )}
+                    <span>{savingKey === 'verse' ? 'Saving...' : 'Publish Daily Word'}</span>
                   </button>
                 </div>
               </form>
@@ -1979,10 +2112,15 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                         </button>
                         <button
                           type="submit"
-                          disabled={uploadingTarget !== null}
-                          className="px-5 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium disabled:opacity-50"
+                          disabled={uploadingTarget !== null || savingKey === 'video'}
+                          className="cursor-pointer inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#163B59] text-white text-xs uppercase tracking-[0.14em] font-semibold shadow-sm hover:bg-[#1E4D73] hover:shadow-md active:scale-[0.98] transition-all disabled:opacity-50"
                         >
-                          Save Video
+                          {savingKey === 'video' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Check className="w-3.5 h-3.5" />
+                          )}
+                          <span>{savingKey === 'video' ? 'Saving...' : 'Save Video'}</span>
                         </button>
                       </div>
                     </div>
@@ -2113,14 +2251,27 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                     <div className="flex gap-2">
                       <button
                         type="button"
+                        disabled={savingKey === 'category' || uploadingTarget !== null}
                         onClick={async () => {
-                          await saveCategory(editingCategory);
-                          setEditingCategory(null);
-                          showToast('Category updated.');
+                          setSavingKey('category');
+                          try {
+                            await saveCategory(editingCategory);
+                            setEditingCategory(null);
+                            showToast('Category updated.');
+                          } catch (err: unknown) {
+                            showToast(err instanceof Error ? err.message : 'Unable to save category.');
+                          } finally {
+                            setSavingKey(null);
+                          }
                         }}
-                        className="px-5 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em]"
+                        className="cursor-pointer inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full bg-[#163B59] text-white text-xs uppercase tracking-[0.14em] font-semibold shadow-sm hover:bg-[#1E4D73] hover:shadow-md active:scale-[0.98] transition-all disabled:opacity-60"
                       >
-                        Save
+                        {savingKey === 'category' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Check className="w-3.5 h-3.5" />
+                        )}
+                        <span>{savingKey === 'category' ? 'Saving...' : 'Save'}</span>
                       </button>
                       <button
                         type="button"
@@ -2183,9 +2334,15 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                 />
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                  disabled={savingKey === 'prayer'}
+                  className="cursor-pointer inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs uppercase tracking-[0.14em] font-semibold shadow-sm hover:bg-[#1E4D73] hover:shadow-md active:scale-[0.98] transition-all disabled:opacity-60"
                 >
-                  Publish Prayer
+                  {savingKey === 'prayer' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
+                  <span>{savingKey === 'prayer' ? 'Saving...' : 'Publish Prayer'}</span>
                 </button>
               </form>
 
@@ -2277,10 +2434,15 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                   </div>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium hover:bg-[#1E4D73]"
+                    disabled={savingKey === 'image-link'}
+                    className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium hover:bg-[#1E4D73] disabled:opacity-60"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Save Image Link</span>
+                    {savingKey === 'image-link' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Plus className="w-3.5 h-3.5" />
+                    )}
+                    <span>{savingKey === 'image-link' ? 'Saving...' : 'Save Image Link'}</span>
                   </button>
                 </form>
               </div>
@@ -2368,15 +2530,34 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                         <div className="flex gap-2">
                           <button
                             type="button"
-                            onClick={() => void moderateComment(c.id, 'approved')}
-                            className="px-4 py-1 rounded-full bg-[#163B59] text-white text-xs"
+                            disabled={savingKey === `cmt-${c.id}`}
+                            onClick={async () => {
+                              setSavingKey(`cmt-${c.id}`);
+                              try {
+                                await moderateComment(c.id, 'approved');
+                                showToast('Comment approved.');
+                              } finally {
+                                setSavingKey(null);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-1 rounded-full bg-[#163B59] text-white text-xs disabled:opacity-60"
                           >
-                            Approve
+                            {savingKey === `cmt-${c.id}` && <Loader2 className="w-3 h-3 animate-spin" />}
+                            <span>{savingKey === `cmt-${c.id}` ? 'Saving...' : 'Approve'}</span>
                           </button>
                           <button
                             type="button"
-                            onClick={() => void moderateComment(c.id, 'rejected')}
-                            className="px-4 py-1 rounded-full border border-red-300 text-red-700 text-xs"
+                            disabled={savingKey === `cmt-${c.id}`}
+                            onClick={async () => {
+                              setSavingKey(`cmt-${c.id}`);
+                              try {
+                                await moderateComment(c.id, 'rejected');
+                                showToast('Comment rejected.');
+                              } finally {
+                                setSavingKey(null);
+                              }
+                            }}
+                            className="px-4 py-1 rounded-full border border-red-300 text-red-700 text-xs disabled:opacity-60"
                           >
                             Reject
                           </button>
@@ -2406,15 +2587,28 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                       />
                       <button
                         type="button"
+                        disabled={savingKey === `ans-${q.id}`}
                         onClick={async () => {
                           const text = (answerDrafts[q.id] ?? q.answer ?? '').trim();
                           if (!text) return;
-                          await answerQuestion(q.id, text);
-                          showToast('Answer published.');
+                          setSavingKey(`ans-${q.id}`);
+                          try {
+                            await answerQuestion(q.id, text);
+                            showToast('Answer published.');
+                          } finally {
+                            setSavingKey(null);
+                          }
                         }}
-                        className="px-4 py-1.5 rounded-full bg-[#163B59] text-white text-xs"
+                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#163B59] text-white text-xs disabled:opacity-60"
                       >
-                        {q.status === 'answered' ? 'Update Answer' : 'Publish Answer'}
+                        {savingKey === `ans-${q.id}` && <Loader2 className="w-3 h-3 animate-spin" />}
+                        <span>
+                          {savingKey === `ans-${q.id}`
+                            ? 'Saving...'
+                            : q.status === 'answered'
+                              ? 'Update Answer'
+                              : 'Publish Answer'}
+                        </span>
                       </button>
                     </div>
                   ))}
@@ -2486,9 +2680,15 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                 </div>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                  disabled={savingKey === 'settings'}
+                  className="cursor-pointer inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs uppercase tracking-[0.14em] font-semibold shadow-sm hover:bg-[#1E4D73] hover:shadow-md active:scale-[0.98] transition-all disabled:opacity-60"
                 >
-                  Save Settings
+                  {savingKey === 'settings' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
+                  <span>{savingKey === 'settings' ? 'Saving...' : 'Save Settings'}</span>
                 </button>
               </form>
 
@@ -2526,9 +2726,15 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                     />
                     <button
                       type="submit"
-                      className="px-6 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium whitespace-nowrap"
+                      disabled={savingKey === 'analytics'}
+                      className="cursor-pointer inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs uppercase tracking-[0.14em] font-semibold whitespace-nowrap shadow-sm hover:bg-[#1E4D73] hover:shadow-md active:scale-[0.98] transition-all disabled:opacity-60"
                     >
-                      Save Google Analytics
+                      {savingKey === 'analytics' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Check className="w-3.5 h-3.5" />
+                      )}
+                      <span>{savingKey === 'analytics' ? 'Saving...' : 'Save Google Analytics'}</span>
                     </button>
                   </div>
                   {gaNotice && (
@@ -2566,9 +2772,15 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                     />
                     <button
                       type="submit"
-                      className="px-6 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium"
+                      disabled={savingKey === 'passcode'}
+                      className="cursor-pointer inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-[#163B59] text-white text-xs uppercase tracking-[0.14em] font-semibold shadow-sm hover:bg-[#1E4D73] hover:shadow-md active:scale-[0.98] transition-all disabled:opacity-60"
                     >
-                      Update Passcode
+                      {savingKey === 'passcode' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Check className="w-3.5 h-3.5" />
+                      )}
+                      <span>{savingKey === 'passcode' ? 'Saving...' : 'Update Passcode'}</span>
                     </button>
                   </div>
                   {passNotice && (

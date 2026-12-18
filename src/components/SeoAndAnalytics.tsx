@@ -164,10 +164,15 @@ export function SeoAndAnalytics({ route, param }: SeoAndAnalyticsProps) {
           image,
           datePublished: art.publishedDate,
           dateModified: art.updatedAt || art.publishedDate,
-          author: {
-            '@type': 'Person',
-            name: art.author,
-          },
+          author: art.author.trim()
+            ? {
+                '@type': 'Person',
+                name: art.author.trim(),
+              }
+            : {
+                '@type': 'Organization',
+                name: settings.siteName,
+              },
           publisher: {
             '@type': 'Organization',
             name: settings.siteName,

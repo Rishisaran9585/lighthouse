@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ExternalLink, X } from 'lucide-react';
 import { VideoRecord } from '../data/lighthouseData';
+import { usePlatform } from '../context/PlatformContext';
 import { resolveVideoPlayback } from '../lib/videoUtils';
+import { ItemCommentsSection } from './EngagementBar';
 
 interface VideoPlayerModalProps {
   video: VideoRecord;
@@ -9,7 +11,12 @@ interface VideoPlayerModalProps {
 }
 
 export function VideoPlayerModal({ video, onClose }: VideoPlayerModalProps) {
+  const { recordEngagementView } = usePlatform();
   const resolved = resolveVideoPlayback(video.videoUrl);
+
+  useEffect(() => {
+    void recordEngagementView('video', video.id);
+  }, [video.id, recordEngagementView]);
 
   return (
     <div
@@ -20,10 +27,10 @@ export function VideoPlayerModal({ video, onClose }: VideoPlayerModalProps) {
       onClick={onClose}
     >
       <div
-        className="bg-[#163B59] text-white rounded-2xl max-w-4xl w-full overflow-hidden border border-[#B69A62]/65 shadow-2xl"
+        className="bg-[#163B59] text-white rounded-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto border border-[#B69A62]/65 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 flex items-center justify-between gap-4 border-b border-white/15">
+        <div className="sticky top-0 z-10 bg-[#163B59] px-6 py-4 flex items-center justify-between gap-4 border-b border-white/15">
           <div className="min-w-0">
             <p className="font-engraved text-[11px] uppercase tracking-[0.16em] text-[#D8C19B]">
               {video.category} {video.duration ? `· ${video.duration}` : ''}
@@ -77,6 +84,18 @@ export function VideoPlayerModal({ video, onClose }: VideoPlayerModalProps) {
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           )}
+        </div>
+
+        <div className="p-6 border-t border-white/15 bg-[#102B42]">
+          <ItemCommentsSection
+            targetType="video"
+            itemId={video.id}
+            itemTitle={video.title}
+            tone="dark"
+            compact
+            heading="Video Comments"
+            placeholder="Share your thoughts on this video..."
+          />
         </div>
       </div>
     </div>

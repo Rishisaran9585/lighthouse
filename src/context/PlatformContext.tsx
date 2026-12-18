@@ -7,6 +7,7 @@ import {
   getDocs,
   limit,
   query,
+  runTransaction,
   setDoc,
   where,
 } from 'firebase/firestore';
@@ -88,6 +89,32 @@ interface PersistedCmsState {
 }
 
 const LOCAL_CMS_CACHE_KEY = 'lh_cms_state_v1';
+const LOCAL_ENGAGEMENT_KEY = 'lh_engagement_v1';
+const LOCAL_LIKED_ITEMS_KEY = 'lh_liked_items_v1';
+const LOCAL_PENDING_COMMENTS_KEY = 'lh_pending_comments_v1';
+const SESSION_VIEWED_ITEMS_KEY = 'lh_viewed_items_v1';
+
+export type EngagementTargetType =
+  | 'article'
+  | 'video'
+  | 'dailyVerse'
+  | 'prayer'
+  | 'bibleStudy'
+  | 'question';
+
+export interface EngagementRecord {
+  targetType: EngagementTargetType;
+  views: number;
+  likes: number;
+  updatedAt?: string;
+}
+
+export interface EngagementSummary {
+  views: number;
+  likes: number;
+  commentCount: number;
+  liked: boolean;
+}
 
 interface PlatformContextValue {
   authReady: boolean;
@@ -114,10 +141,16 @@ interface PlatformContextValue {
   savedArticleIds: string[];
   joinedCommunityIds: string[];
   readingHistory: string[];
+  likedIds: string[];
+  engagement: Record<string, EngagementRecord>;
   loadingData: boolean;
   firestoreSeeded: boolean;
 
   recordArticleView: (articleId: string) => void;
+  recordEngagementView: (targetType: EngagementTargetType, itemId: string) => void;
+  toggleLike: (targetType: EngagementTargetType, itemId: string) => Promise<void>;
+  getEngagementStats: (itemId: string, baseViews?: number) => EngagementSummary;
+  getCommentsForItem: (itemId: string) => CommentRecord[];
   toggleSaveArticle: (articleId: string) => void;
   toggleJoinCommunity: (communityId: string) => void;
   submitComment: (articleId: string, articleTitle: string, authorName: string, body: string) => Promise<void>;
@@ -161,10 +194,27 @@ function readLocalCmsCache(): PersistedCmsState | null {
 
 function writeLocalCmsCache(state: PersistedCmsState): void {
   try {
-    localStorage.setItem(LOCAL_CMS_CACHE_KEY, JSON.stringify(state));
+    const slimMedia = Array.isArray(state.media)
+      ? state.media.map((m) =>
+          m.url.startsWith('data:') && m.url.length > 4000
+            ? { ...m, url: `/api/media-image/${m.id}` }
+            : m
+        )
+      : state.media;
+    localStorage.setItem(LOCAL_CMS_CACHE_KEY, JSON.stringify({ ...state, media: slimMedia }));
   } catch {
     // Ignore storage quota errors
   }
+}
+
+function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) {
+      out[k] = v;
+    }
+  }
+  return out;
 }
 
 function normalizeDeletedIds(raw?: Partial<DeletedIdsMap>): DeletedIdsMap {
@@ -192,11 +242,20 @@ function mergeWithPasscodeOverlay<T extends { id: string }>(
   if (!overlayList || overlayList.length === 0) {
     return primaryList.filter((item) => !deletedSet.has(item.id));
   }
-  // Keep any passcode-added/edited items while filtering out deleted IDs
+  // Keep any newer passcode-added/edited items while filtering out deleted IDs
   const overlayById = new Map(overlayList.map((item) => [item.id, item]));
   const merged = primaryList
     .filter((item) => !deletedSet.has(item.id))
-    .map((item) => overlayById.get(item.id) || item);
+    .map((item) => {
+      const overlayItem = overlayById.get(item.id);
+      if (!overlayItem) return item;
+      const itemUpdated = (item as { updatedAt?: string }).updatedAt || '';
+      const overlayUpdated = (overlayItem as { updatedAt?: string }).updatedAt || '';
+      if (itemUpdated && (!overlayUpdated || itemUpdated > overlayUpdated)) {
+        return item;
+      }
+      return overlayItem;
+    });
   const existingIds = new Set(merged.map((item) => item.id));
   for (const item of overlayList) {
     if (!existingIds.has(item.id) && !deletedSet.has(item.id)) {
@@ -302,21 +361,52 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     }
   });
 
+  const [likedIds, setLikedIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(LOCAL_LIKED_ITEMS_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [engagement, setEngagement] = useState<Record<string, EngagementRecord>>(() => {
+    try {
+      const raw = localStorage.getItem(LOCAL_ENGAGEMENT_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, EngagementRecord>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [localPendingComments, setLocalPendingComments] = useState<CommentRecord[]>(() => {
+    try {
+      const raw = localStorage.getItem(LOCAL_PENDING_COMMENTS_KEY);
+      return raw ? (JSON.parse(raw) as CommentRecord[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
   const isFirebaseAdmin = Boolean(
     user?.emailVerified && user?.email?.toLowerCase() === ADMIN_OWNER_EMAIL.toLowerCase()
   );
   const isAdminSession = isFirebaseAdmin || Boolean(adminToken);
 
   const persistCmsSnapshot = useCallback(
-    async (partial: Partial<PersistedCmsState>) => {
+    async (
+      partial: Partial<PersistedCmsState>,
+      options?: { mediaUpsert?: MediaRecord; mediaDeleteId?: string }
+    ) => {
       const nextDeleted = partial.deletedIds
         ? normalizeDeletedIds(partial.deletedIds)
         : liveRef.current.deletedIds;
       liveRef.current.deletedIds = nextDeleted;
 
-      const snapshot: PersistedCmsState = {
+      const updatedAt = new Date().toISOString();
+      const localSnapshot: PersistedCmsState = {
         initialized: true,
-        updatedAt: new Date().toISOString(),
+        updatedAt,
         deletedIds: nextDeleted,
         articles: partial.articles ?? liveRef.current.articles,
         categories: partial.categories ?? liveRef.current.categories,
@@ -329,23 +419,66 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         media: partial.media ?? liveRef.current.media,
         settings: partial.settings ?? liveRef.current.settings,
       };
-      writeLocalCmsCache(snapshot);
+      writeLocalCmsCache(localSnapshot);
+
       if (adminToken) {
+        // Send only changed fields so we never re-upload megabytes of unrelated base64 media over HTTP/2
+        const remoteDelta: PersistedCmsState = {
+          initialized: true,
+          updatedAt,
+          ...(partial.deletedIds ? { deletedIds: nextDeleted } : {}),
+          ...(partial.articles ? { articles: partial.articles } : {}),
+          ...(partial.categories ? { categories: partial.categories } : {}),
+          ...(partial.bibleStudies ? { bibleStudies: partial.bibleStudies } : {}),
+          ...(partial.dailyVerses ? { dailyVerses: partial.dailyVerses } : {}),
+          ...(partial.prayers ? { prayers: partial.prayers } : {}),
+          ...(partial.videos ? { videos: partial.videos } : {}),
+          ...(partial.communities ? { communities: partial.communities } : {}),
+          ...(partial.questions ? { questions: partial.questions } : {}),
+          ...(partial.settings ? { settings: partial.settings } : {}),
+          ...(!options?.mediaUpsert && !options?.mediaDeleteId && partial.media
+            ? {
+                media: partial.media.map((m) =>
+                  m.url.startsWith('data:') && m.url.length > 4000
+                    ? { ...m, url: `/api/media-image/${m.id}` }
+                    : m
+                ),
+              }
+            : {}),
+        };
+
         try {
-          await fetch('/api/admin/cms-state', {
+          const res = await fetch('/api/admin/cms-state', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${adminToken}`,
             },
-            body: JSON.stringify({ state: snapshot }),
+            body: JSON.stringify({
+              state: remoteDelta,
+              ...(options?.mediaUpsert ? { mediaUpsert: options.mediaUpsert } : {}),
+              ...(options?.mediaDeleteId ? { mediaDeleteId: options.mediaDeleteId } : {}),
+            }),
           });
-        } catch {
-          // Local cache remains intact if offline
+          if (!res.ok) {
+            if (res.status === 401) {
+              setAdminToken(null);
+              if (!isFirebaseAdmin) {
+                throw new Error('Your admin passcode session expired. Please sign in again to save.');
+              }
+            } else if (!isFirebaseAdmin) {
+              const data = (await res.json().catch(() => ({}))) as { error?: string };
+              throw new Error(data.error || `Unable to save changes to the server (HTTP ${res.status}).`);
+            }
+          }
+        } catch (err) {
+          if (!isFirebaseAdmin) {
+            throw err instanceof Error ? err : new Error('Network error while saving changes to the server.');
+          }
         }
       }
     },
-    [adminToken]
+    [adminToken, isFirebaseAdmin, setAdminToken]
   );
 
   const syncSnapshotToFirestore = useCallback(
@@ -366,48 +499,48 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       await Promise.all([
         ...snapshot.articles.map((art) => {
           const { id, ...rest } = art;
-          return setDoc(doc(db, 'articles', id), rest);
+          return setDoc(doc(db, 'articles', id), stripUndefined(rest));
         }),
         ...deleted.articles.map((id) => deleteDoc(doc(db, 'articles', id)).catch(() => undefined)),
         ...snapshot.categories.map((cat) => {
           const { id, ...rest } = cat;
-          return setDoc(doc(db, 'categories', id), rest);
+          return setDoc(doc(db, 'categories', id), stripUndefined(rest));
         }),
         ...snapshot.bibleStudies.map((study) => {
           const { id, ...rest } = study;
-          return setDoc(doc(db, 'bibleStudies', id), rest);
+          return setDoc(doc(db, 'bibleStudies', id), stripUndefined(rest));
         }),
         ...deleted.bibleStudies.map((id) => deleteDoc(doc(db, 'bibleStudies', id)).catch(() => undefined)),
         ...snapshot.dailyVerses.map((v) => {
           const { id, ...rest } = v;
-          return setDoc(doc(db, 'dailyVerses', id), rest);
+          return setDoc(doc(db, 'dailyVerses', id), stripUndefined(rest));
         }),
         ...deleted.dailyVerses.map((id) => deleteDoc(doc(db, 'dailyVerses', id)).catch(() => undefined)),
         ...snapshot.prayers.map((p) => {
           const { id, ...rest } = p;
-          return setDoc(doc(db, 'prayers', id), rest);
+          return setDoc(doc(db, 'prayers', id), stripUndefined(rest));
         }),
         ...deleted.prayers.map((id) => deleteDoc(doc(db, 'prayers', id)).catch(() => undefined)),
         ...snapshot.videos.map((v) => {
           const { id, ...rest } = v;
-          return setDoc(doc(db, 'videos', id), rest);
+          return setDoc(doc(db, 'videos', id), stripUndefined(rest));
         }),
         ...deleted.videos.map((id) => deleteDoc(doc(db, 'videos', id)).catch(() => undefined)),
         ...snapshot.communities.map((c) => {
           const { id, ...rest } = c;
-          return setDoc(doc(db, 'communities', id), rest);
+          return setDoc(doc(db, 'communities', id), stripUndefined(rest));
         }),
         ...snapshot.questions.map((qItem) => {
           const { id, ...rest } = qItem;
-          return setDoc(doc(db, 'questions', id), rest);
+          return setDoc(doc(db, 'questions', id), stripUndefined(rest));
         }),
         ...deleted.questions.map((id) => deleteDoc(doc(db, 'questions', id)).catch(() => undefined)),
         ...snapshot.media.map((m) => {
           const { id, ...rest } = m;
-          return setDoc(doc(db, 'media', id), rest);
+          return setDoc(doc(db, 'media', id), stripUndefined(rest));
         }),
         ...deleted.media.map((id) => deleteDoc(doc(db, 'media', id)).catch(() => undefined)),
-        setDoc(doc(db, 'settings', 'site'), snapshot.settings),
+        setDoc(doc(db, 'settings', 'site'), stripUndefined({ ...snapshot.settings })),
       ]);
       liveRef.current.deletedIds = { ...EMPTY_DELETED_IDS };
       liveRef.current.firestoreSeeded = true;
@@ -438,8 +571,8 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         : query(collection(db, 'questions'), where('status', '==', 'answered'), limit(60));
 
       const commentsQuery = firebaseAdminActive
-        ? query(collection(db, 'comments'), limit(100))
-        : query(collection(db, 'comments'), where('status', '==', 'approved'), limit(100));
+        ? query(collection(db, 'comments'), limit(250))
+        : query(collection(db, 'comments'), where('status', '==', 'approved'), limit(250));
 
       const [
         serverCms,
@@ -454,6 +587,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         cSnap,
         mediaSnap,
         settingsSnap,
+        engSnap,
       ] = await Promise.all([
         serverCmsPromise,
         getDocs(articlesQuery),
@@ -467,9 +601,41 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         getDocs(commentsQuery),
         getDocs(query(collection(db, 'media'), limit(60))),
         getDocs(query(collection(db, 'settings'), limit(5))),
+        getDocs(query(collection(db, 'engagement'), limit(300))).catch(() => null),
       ]);
 
-      const fallbackCms = serverCms || readLocalCmsCache();
+      if (engSnap && !engSnap.empty) {
+        setEngagement((prev) => {
+          const next = { ...prev };
+          for (const d of engSnap.docs) {
+            const data = d.data() as Partial<EngagementRecord>;
+            if (data.targetType) {
+              next[d.id] = {
+                targetType: data.targetType,
+                views: typeof data.views === 'number' ? data.views : 0,
+                likes: typeof data.likes === 'number' ? data.likes : 0,
+                updatedAt: data.updatedAt,
+              };
+            }
+          }
+          try {
+            localStorage.setItem(LOCAL_ENGAGEMENT_KEY, JSON.stringify(next));
+          } catch {
+            // Ignore storage limits
+          }
+          return next;
+        });
+      }
+
+      const localCms = readLocalCmsCache();
+      const serverTime = serverCms?.updatedAt || '';
+      const localTime = localCms?.updatedAt || '';
+      const fallbackCms =
+        serverCms && localCms
+          ? localTime > serverTime
+            ? localCms
+            : serverCms
+          : serverCms || localCms;
       const deleted = normalizeDeletedIds(fallbackCms?.deletedIds);
       liveRef.current.deletedIds = deleted;
       const hasPasscodeOverlay = Boolean(fallbackCms?.initialized);
@@ -631,17 +797,187 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const recordArticleView = useCallback((articleId: string) => {
-    setReadingHistory((prev) => {
-      const next = [articleId, ...prev.filter((id) => id !== articleId)].slice(0, 20);
+  const persistEngagementMap = useCallback((next: Record<string, EngagementRecord>) => {
+    try {
+      localStorage.setItem(LOCAL_ENGAGEMENT_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage limits
+    }
+  }, []);
+
+  const recordEngagementView = useCallback(
+    (targetType: EngagementTargetType, itemId: string) => {
+      const cleanId = itemId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+      if (!cleanId) return;
+
+      if (targetType === 'article') {
+        setReadingHistory((prev) => {
+          const next = [cleanId, ...prev.filter((id) => id !== cleanId)].slice(0, 20);
+          try {
+            localStorage.setItem('lh_reading_history', JSON.stringify(next));
+          } catch {
+            // Ignore storage limits
+          }
+          return next;
+        });
+      }
+
+      let alreadyViewedThisSession = false;
       try {
-        localStorage.setItem('lh_reading_history', JSON.stringify(next));
+        const raw = sessionStorage.getItem(SESSION_VIEWED_ITEMS_KEY);
+        const viewed: string[] = raw ? JSON.parse(raw) : [];
+        if (viewed.includes(cleanId)) {
+          alreadyViewedThisSession = true;
+        } else {
+          sessionStorage.setItem(SESSION_VIEWED_ITEMS_KEY, JSON.stringify([...viewed, cleanId].slice(-200)));
+        }
+      } catch {
+        // Proceed if sessionStorage is unavailable
+      }
+      if (alreadyViewedThisSession) return;
+
+      setEngagement((prev) => {
+        const cur = prev[cleanId];
+        const next: Record<string, EngagementRecord> = {
+          ...prev,
+          [cleanId]: {
+            targetType,
+            views: (cur?.views || 0) + 1,
+            likes: cur?.likes || 0,
+            updatedAt: new Date().toISOString(),
+          },
+        };
+        persistEngagementMap(next);
+        return next;
+      });
+
+      const engRef = doc(db, 'engagement', cleanId);
+      void runTransaction(db, async (tx) => {
+        const snap = await tx.get(engRef);
+        const now = new Date().toISOString();
+        if (!snap.exists()) {
+          tx.set(engRef, {
+            targetType,
+            views: 1,
+            likes: 0,
+            updatedAt: now,
+          });
+        } else {
+          const data = snap.data() as Partial<EngagementRecord>;
+          tx.update(engRef, {
+            views: (typeof data.views === 'number' ? data.views : 0) + 1,
+            updatedAt: now,
+          });
+        }
+      }).catch(() => {
+        // Local count remains updated even if offline or blocked
+      });
+    },
+    [persistEngagementMap]
+  );
+
+  const recordArticleView = useCallback(
+    (articleId: string) => {
+      recordEngagementView('article', articleId);
+    },
+    [recordEngagementView]
+  );
+
+  const toggleLike = useCallback(
+    async (targetType: EngagementTargetType, itemId: string) => {
+      const cleanId = itemId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+      if (!cleanId) return;
+
+      const currentlyLiked = likedIds.includes(cleanId);
+      const delta = currentlyLiked ? -1 : 1;
+      const nextLiked = currentlyLiked
+        ? likedIds.filter((id) => id !== cleanId)
+        : [cleanId, ...likedIds];
+
+      setLikedIds(nextLiked);
+      try {
+        localStorage.setItem(LOCAL_LIKED_ITEMS_KEY, JSON.stringify(nextLiked));
       } catch {
         // Ignore storage limits
       }
-      return next;
-    });
-  }, []);
+
+      setEngagement((prev) => {
+        const cur = prev[cleanId];
+        const nextLikes = Math.max(0, (cur?.likes || 0) + delta);
+        const next: Record<string, EngagementRecord> = {
+          ...prev,
+          [cleanId]: {
+            targetType,
+            views: cur?.views || 0,
+            likes: nextLikes,
+            updatedAt: new Date().toISOString(),
+          },
+        };
+        persistEngagementMap(next);
+        return next;
+      });
+
+      const engRef = doc(db, 'engagement', cleanId);
+      try {
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(engRef);
+          const now = new Date().toISOString();
+          if (!snap.exists()) {
+            tx.set(engRef, {
+              targetType,
+              views: 0,
+              likes: delta > 0 ? 1 : 0,
+              updatedAt: now,
+            });
+          } else {
+            const data = snap.data() as Partial<EngagementRecord>;
+            const currentLikes = typeof data.likes === 'number' ? data.likes : 0;
+            tx.update(engRef, {
+              likes: Math.max(0, currentLikes + delta),
+              updatedAt: now,
+            });
+          }
+        });
+      } catch {
+        // Local state preserved if offline
+      }
+    },
+    [likedIds, persistEngagementMap]
+  );
+
+  const getCommentsForItem = useCallback(
+    (itemId: string): CommentRecord[] => {
+      const cleanId = itemId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+      const remoteVisible = comments.filter(
+        (c) => c.articleId === cleanId && c.status === 'approved'
+      );
+      const remoteAllIds = new Set(comments.map((c) => c.id));
+      const pendingLocal = localPendingComments.filter(
+        (c) => c.articleId === cleanId && !remoteAllIds.has(c.id)
+      );
+      return [...pendingLocal, ...remoteVisible].sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt)
+      );
+    },
+    [comments, localPendingComments]
+  );
+
+  const getEngagementStats = useCallback(
+    (itemId: string, baseViews = 0): EngagementSummary => {
+      const cleanId = itemId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+      const rec = engagement[cleanId];
+      const views = (baseViews || 0) + (rec?.views || 0);
+      const likes = rec?.likes || 0;
+      const commentCount = getCommentsForItem(cleanId).length;
+      return {
+        views,
+        likes,
+        commentCount,
+        liked: likedIds.includes(cleanId),
+      };
+    },
+    [engagement, getCommentsForItem, likedIds]
+  );
 
   const toggleSaveArticle = (articleId: string) => {
     setSavedArticleIds((prev) => {
@@ -677,15 +1013,17 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     authorName: string,
     body: string
   ) => {
+    const cleanTargetId = articleId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
     const id = `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const nextStatus: 'approved' | 'pending' = isFirebaseAdmin ? 'approved' : 'pending';
     const payload: CommentRecord = {
       id,
-      articleId,
-      articleTitle,
+      articleId: cleanTargetId,
+      articleTitle: articleTitle.trim().slice(0, 180) || 'Reflection',
       authorUid: user?.uid || 'guest',
-      authorName: authorName.trim() || 'Reader',
-      body: body.trim(),
-      status: 'pending',
+      authorName: authorName.trim().slice(0, 100) || 'Reader',
+      body: body.trim().slice(0, 2000),
+      status: nextStatus,
       createdAt: new Date().toISOString(),
     };
     try {
@@ -700,6 +1038,16 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       });
       if (isFirebaseAdmin) {
         setComments((prev) => [payload, ...prev]);
+      } else {
+        setLocalPendingComments((prev) => {
+          const next = [payload, ...prev].slice(0, 50);
+          try {
+            localStorage.setItem(LOCAL_PENDING_COMMENTS_KEY, JSON.stringify(next));
+          } catch {
+            // Ignore storage limits
+          }
+          return next;
+        });
       }
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `comments/${id}`);
@@ -815,7 +1163,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           await syncSnapshotToFirestore({ ...liveRef.current, articles: nextList, deletedIds: nextDeleted });
         } else {
           const { id: _ignored, ...docPayload } = nextArticle;
-          await setDoc(doc(db, 'articles', cleanId), docPayload);
+          await setDoc(doc(db, 'articles', cleanId), stripUndefined(docPayload));
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `articles/${cleanId}`);
@@ -871,7 +1219,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           await syncSnapshotToFirestore({ ...liveRef.current, categories: nextList });
         } else {
           const { id: _ignored, ...docPayload } = cleanCat;
-          await setDoc(doc(db, 'categories', cleanId), docPayload);
+          await setDoc(doc(db, 'categories', cleanId), stripUndefined(docPayload));
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `categories/${cleanId}`);
@@ -900,7 +1248,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           await syncSnapshotToFirestore({ ...liveRef.current, bibleStudies: nextList, deletedIds: nextDeleted });
         } else {
           const { id: _ignored, ...docPayload } = cleanStudy;
-          await setDoc(doc(db, 'bibleStudies', cleanId), docPayload);
+          await setDoc(doc(db, 'bibleStudies', cleanId), stripUndefined(docPayload));
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `bibleStudies/${cleanId}`);
@@ -962,7 +1310,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           await syncSnapshotToFirestore({ ...liveRef.current, dailyVerses: nextList, deletedIds: nextDeleted });
         } else {
           const { id: _ignored, ...docPayload } = cleanVerse;
-          await setDoc(doc(db, 'dailyVerses', cleanId), docPayload);
+          await setDoc(doc(db, 'dailyVerses', cleanId), stripUndefined(docPayload));
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `dailyVerses/${cleanId}`);
@@ -1022,7 +1370,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           await syncSnapshotToFirestore({ ...liveRef.current, prayers: nextList, deletedIds: nextDeleted });
         } else {
           const { id: _ignored, ...docPayload } = cleanPrayer;
-          await setDoc(doc(db, 'prayers', cleanId), docPayload);
+          await setDoc(doc(db, 'prayers', cleanId), stripUndefined(docPayload));
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `prayers/${cleanId}`);
@@ -1082,7 +1430,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           await syncSnapshotToFirestore({ ...liveRef.current, videos: nextList, deletedIds: nextDeleted });
         } else {
           const { id: _ignored, ...docPayload } = cleanVideo;
-          await setDoc(doc(db, 'videos', cleanId), docPayload);
+          await setDoc(doc(db, 'videos', cleanId), stripUndefined(docPayload));
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `videos/${cleanId}`);
@@ -1127,7 +1475,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     if (isFirebaseAdmin && target) {
       try {
         const { id: _ignored, ...rest } = target;
-        await setDoc(doc(db, 'comments', commentId), { ...rest, status });
+        await setDoc(doc(db, 'comments', commentId), stripUndefined({ ...rest, status }));
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `comments/${commentId}`);
       }
@@ -1150,7 +1498,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           await syncSnapshotToFirestore({ ...liveRef.current, questions: nextList });
         } else {
           const { id: _ignored, ...rest } = target;
-          await setDoc(doc(db, 'questions', questionId), { ...rest, answer, status: 'answered' });
+          await setDoc(doc(db, 'questions', questionId), stripUndefined({ ...rest, answer, status: 'answered' }));
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `questions/${questionId}`);
@@ -1165,7 +1513,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     if (isFirebaseAdmin) {
       try {
         const { id: _ignored, ...docPayload } = cleanAsset;
-        await setDoc(doc(db, 'media', cleanId), docPayload);
+        await setDoc(doc(db, 'media', cleanId), stripUndefined(docPayload));
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `media/${cleanId}`);
       }
@@ -1179,7 +1527,10 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     liveRef.current.media = nextList;
     setMedia(nextList);
 
-    await persistCmsSnapshot({ media: nextList, deletedIds: nextDeleted });
+    await persistCmsSnapshot(
+      { media: nextList, deletedIds: nextDeleted },
+      { mediaUpsert: cleanAsset }
+    );
   };
 
   const deleteMediaAsset = async (mediaId: string) => {
@@ -1197,19 +1548,25 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           await syncSnapshotToFirestore({ ...liveRef.current, media: nextList, deletedIds: nextDeleted });
         } else {
           await deleteDoc(doc(db, 'media', mediaId));
-          await persistCmsSnapshot({
-            media: nextList,
-            deletedIds: {
-              ...nextDeleted,
-              media: nextDeleted.media.filter((id) => id !== mediaId),
+          await persistCmsSnapshot(
+            {
+              media: nextList,
+              deletedIds: {
+                ...nextDeleted,
+                media: nextDeleted.media.filter((id) => id !== mediaId),
+              },
             },
-          });
+            { mediaDeleteId: mediaId }
+          );
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `media/${mediaId}`);
       }
     } else {
-      await persistCmsSnapshot({ media: nextList, deletedIds: nextDeleted });
+      await persistCmsSnapshot(
+        { media: nextList, deletedIds: nextDeleted },
+        { mediaDeleteId: mediaId }
+      );
     }
   };
 
@@ -1224,7 +1581,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         if (!liveRef.current.firestoreSeeded) {
           await syncSnapshotToFirestore({ ...liveRef.current, settings: nextSettings });
         } else {
-          await setDoc(doc(db, 'settings', 'site'), nextSettings);
+          await setDoc(doc(db, 'settings', 'site'), stripUndefined({ ...nextSettings }));
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, 'settings/site');
@@ -1258,9 +1615,15 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         savedArticleIds,
         joinedCommunityIds,
         readingHistory,
+        likedIds,
+        engagement,
         loadingData,
         firestoreSeeded,
         recordArticleView,
+        recordEngagementView,
+        toggleLike,
+        getEngagementStats,
+        getCommentsForItem,
         toggleSaveArticle,
         toggleJoinCommunity,
         submitComment,

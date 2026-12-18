@@ -12,7 +12,14 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '2mb' }));
+const defaultJsonParser = express.json({ limit: '2mb' });
+app.use((req: Request, res: Response, next: NextFunction) => {
+  if (req.path === '/api/admin/cms-state') {
+    next();
+    return;
+  }
+  defaultJsonParser(req, res, next);
+});
 
 const UPLOADS_DIR = process.env.UPLOADS_DIR?.trim()
   ? path.resolve(process.env.UPLOADS_DIR.trim())
@@ -147,6 +154,10 @@ function requireAdminAuth(req: Request, res: Response, next: NextFunction): void
 }
 
 // Admin Authentication & Bootstrap Routes
+app.get('/api/admin/verify', requireAdminAuth, (_req: Request, res: Response) => {
+  res.json({ ok: true });
+});
+
 app.get('/api/admin/status', (_req: Request, res: Response) => {
   const hasEnvPasscode = Boolean(process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length > 0);
   res.json({
@@ -553,16 +564,55 @@ app.get('/api/cms-state', (_req: Request, res: Response) => {
 app.post(
   '/api/admin/cms-state',
   requireAdminAuth,
-  express.json({ limit: '10mb' }),
+  express.json({ limit: '25mb' }),
   (req: Request, res: Response) => {
-    const state = req.body?.state;
-    if (!state || typeof state !== 'object' || Array.isArray(state)) {
+    const incomingState = req.body?.state;
+    const mediaUpsert = req.body?.mediaUpsert;
+    const mediaDeleteId = typeof req.body?.mediaDeleteId === 'string' ? req.body.mediaDeleteId : '';
+    if (!incomingState || typeof incomingState !== 'object' || Array.isArray(incomingState)) {
       res.status(400).json({ error: 'Invalid CMS state payload.' });
       return;
     }
     try {
+      let existingState: Record<string, unknown> = {};
+      if (fs.existsSync(CMS_STATE_PATH)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(CMS_STATE_PATH, 'utf8'));
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            existingState = parsed as Record<string, unknown>;
+          }
+        } catch {
+          existingState = {};
+        }
+      }
+
+      const nextState: Record<string, unknown> = {
+        ...existingState,
+        ...(incomingState as Record<string, unknown>),
+        initialized: true,
+        updatedAt:
+          typeof (incomingState as { updatedAt?: unknown }).updatedAt === 'string'
+            ? (incomingState as { updatedAt: string }).updatedAt
+            : new Date().toISOString(),
+      };
+
+      if (mediaUpsert && typeof mediaUpsert === 'object' && !Array.isArray(mediaUpsert)) {
+        const asset = mediaUpsert as { id?: unknown };
+        if (typeof asset.id === 'string' && asset.id) {
+          const currentMedia = Array.isArray(nextState.media) ? (nextState.media as Array<{ id?: string }>) : [];
+          nextState.media = [asset, ...currentMedia.filter((m) => m?.id !== asset.id)];
+        }
+      }
+
+      if (mediaDeleteId) {
+        const currentMedia = Array.isArray(nextState.media) ? (nextState.media as Array<{ id?: string }>) : [];
+        nextState.media = currentMedia.filter((m) => m?.id !== mediaDeleteId);
+      }
+
       fs.mkdirSync(path.dirname(CMS_STATE_PATH), { recursive: true });
-      fs.writeFileSync(CMS_STATE_PATH, JSON.stringify(state), 'utf8');
+      const tmpPath = `${CMS_STATE_PATH}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(nextState), 'utf8');
+      fs.renameSync(tmpPath, CMS_STATE_PATH);
       res.json({ ok: true });
     } catch {
       res.status(500).json({ error: 'Unable to save CMS state.' });
