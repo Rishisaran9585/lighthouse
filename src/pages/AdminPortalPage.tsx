@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookMarked,
   BookOpen,
+  Camera,
   Check,
   CheckCircle2,
   Database,
+  ExternalLink,
   Eye,
   FileText,
   FolderOpen,
@@ -53,6 +55,7 @@ import {
   isDirectVideoFileUrl,
   resolveVideoPlayback,
 } from '../lib/videoUtils';
+import { readCompressedImageDataUrl as readCompressedGalleryImageDataUrl } from '../lib/imageUtils';
 
 interface AdminPortalProps {
   onNavigate: (route: AppRoute, param?: string) => void;
@@ -65,6 +68,7 @@ type AdminTab =
   | 'daily-word'
   | 'videos'
   | 'prayers-cats'
+  | 'gallery'
   | 'media'
   | 'moderation'
   | 'settings';
@@ -199,8 +203,15 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
   const [mediaLinkAlt, setMediaLinkAlt] = useState('');
   const [mediaSearch, setMediaSearch] = useState('');
   const [uploadingTarget, setUploadingTarget] = useState<
-    null | 'article-img' | 'video-thumb' | 'category-img' | 'media-img'
+    null | 'article-img' | 'video-thumb' | 'category-img' | 'media-img' | 'gallery-img'
   >(null);
+
+  // Gallery Manager State
+  const [galleryTitle, setGalleryTitle] = useState('');
+  const [galleryUrl, setGalleryUrl] = useState('');
+  const [galleryFile, setGalleryFile] = useState<File | null>(null);
+  const [galleryPreviewUrl, setGalleryPreviewUrl] = useState('');
+  const [gallerySearch, setGallerySearch] = useState('');
 
   // Categories, Daily Word & Prayers State
   const [editingCategory, setEditingCategory] = useState<CategoryRecord | null>(null);
@@ -391,6 +402,94 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
         m.altText.toLowerCase().includes(q)
     );
   }, [media, mediaSearch]);
+
+  const galleryMedia = useMemo(() => {
+    return media
+      .filter((m) => m.folder === 'Gallery' && !isVideoMediaUrl(m.url))
+      .slice()
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  }, [media]);
+
+  const filteredGalleryMedia = useMemo(() => {
+    const q = gallerySearch.trim().toLowerCase();
+    if (!q) return galleryMedia;
+    return galleryMedia.filter(
+      (m) => m.title.toLowerCase().includes(q) || m.altText.toLowerCase().includes(q)
+    );
+  }, [galleryMedia, gallerySearch]);
+
+  useEffect(() => {
+    return () => {
+      if (galleryPreviewUrl) {
+        URL.revokeObjectURL(galleryPreviewUrl);
+      }
+    };
+  }, [galleryPreviewUrl]);
+
+  const resetGalleryForm = () => {
+    setGalleryTitle('');
+    setGalleryUrl('');
+    setGalleryFile(null);
+    if (galleryPreviewUrl) {
+      URL.revokeObjectURL(galleryPreviewUrl);
+      setGalleryPreviewUrl('');
+    }
+  };
+
+  const handleGalleryFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Please select a valid image file.');
+      return;
+    }
+    if (galleryPreviewUrl) {
+      URL.revokeObjectURL(galleryPreviewUrl);
+    }
+    setGalleryFile(file);
+    setGalleryPreviewUrl(URL.createObjectURL(file));
+    setGalleryUrl('');
+    if (!galleryTitle.trim()) {
+      const cleaned = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+      setGalleryTitle(cleaned);
+    }
+  };
+
+  const handlePublishGalleryImage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanTitle = galleryTitle.trim();
+    const cleanLink = galleryUrl.trim();
+    if (!cleanTitle) {
+      showToast('Please enter a title for the gallery image.');
+      return;
+    }
+    if (!galleryFile && !cleanLink) {
+      showToast('Please upload an image file or paste an image link.');
+      return;
+    }
+    setUploadingTarget('gallery-img');
+    try {
+      const mediaId = `media-gallery-${Date.now()}`;
+      const finalUrl = galleryFile
+        ? await readCompressedGalleryImageDataUrl(galleryFile)
+        : cleanLink;
+      await addMediaAsset({
+        id: mediaId,
+        title: cleanTitle.slice(0, 140),
+        altText: cleanTitle.slice(0, 300),
+        folder: 'Gallery',
+        url: finalUrl,
+        source: galleryFile ? 'uploaded' : 'editorial',
+        createdAt: new Date().toISOString(),
+      });
+      resetGalleryForm();
+      showToast('Image published to the Gallery page.');
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Unable to upload gallery image.');
+    } finally {
+      setUploadingTarget(null);
+    }
+  };
 
   const isAutoReplaceableThumb = (thumbUrl: string) =>
     !thumbUrl ||
@@ -1051,6 +1150,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     { id: 'daily-word', label: 'Daily Word', icon: <Sun className="w-4 h-4" />, badge: dailyVerses.length },
     { id: 'videos', label: 'Videos', icon: <VideoIcon className="w-4 h-4" />, badge: videos.length },
     { id: 'prayers-cats', label: 'Prayers & Categories', icon: <BookOpen className="w-4 h-4" /> },
+    { id: 'gallery', label: 'Gallery', icon: <Camera className="w-4 h-4" />, badge: galleryMedia.length },
     { id: 'media', label: 'Media Library', icon: <ImageIcon className="w-4 h-4" />, badge: media.length },
     {
       id: 'moderation',
@@ -2355,6 +2455,201 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                     </div>
                   ))}
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* GALLERY MANAGER */}
+          {activeTab === 'gallery' && (
+            <div className="space-y-6">
+              <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-[0.2em] text-[#7A6238]">Public Gallery Page</p>
+                    <h2 className="font-serif font-normal text-2xl">Add Picture to Gallery</h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('gallery')}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#B69A62] bg-[#E9E0CE]/70 text-xs font-semibold text-[#163B59] hover:bg-[#E9E0CE] transition-colors self-start sm:self-auto"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>View Live Gallery</span>
+                  </button>
+                </div>
+
+                <form onSubmit={handlePublishGalleryImage} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pt-2 border-t border-[#EDE4D3]">
+                  <div className="lg:col-span-7 space-y-4">
+                    <div>
+                      <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">
+                        Picture Title
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={galleryTitle}
+                        onChange={(e) => setGalleryTitle(e.target.value)}
+                        placeholder="e.g., Sunset Over the Sea"
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">
+                          Upload Image File
+                        </label>
+                        <label className="flex items-center justify-center gap-2 w-full px-4 py-2.5 rounded-md border border-dashed border-[#B69A62] bg-[#E9E0CE]/45 hover:bg-[#E9E0CE]/75 text-xs font-semibold text-[#163B59] cursor-pointer transition-colors">
+                          <Upload className="w-4 h-4 text-[#7A6238]" />
+                          <span className="truncate">
+                            {galleryFile ? galleryFile.name : 'Choose Picture'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            disabled={uploadingTarget !== null}
+                            onChange={handleGalleryFileSelect}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">
+                          Or Paste Image Link
+                        </label>
+                        <input
+                          type="url"
+                          value={galleryUrl}
+                          onChange={(e) => {
+                            setGalleryUrl(e.target.value);
+                            if (galleryFile) {
+                              setGalleryFile(null);
+                              if (galleryPreviewUrl) {
+                                URL.revokeObjectURL(galleryPreviewUrl);
+                                setGalleryPreviewUrl('');
+                              }
+                            }
+                          }}
+                          placeholder="https://example.com/photo.jpg"
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <button
+                        type="submit"
+                        disabled={uploadingTarget === 'gallery-img'}
+                        className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.16em] font-medium hover:bg-[#1E4D73] disabled:opacity-60"
+                      >
+                        {uploadingTarget === 'gallery-img' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Plus className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {uploadingTarget === 'gallery-img' ? 'Uploading...' : 'Publish to Gallery'}
+                        </span>
+                      </button>
+                      {(galleryTitle || galleryUrl || galleryFile) && (
+                        <button
+                          type="button"
+                          onClick={resetGalleryForm}
+                          disabled={uploadingTarget === 'gallery-img'}
+                          className="px-4 py-2 rounded-full text-xs text-[#45637A] hover:bg-[#E9E0CE]/60"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-5">
+                    <div className="aspect-[16/10] w-full rounded-xl overflow-hidden border border-[#DFD2BA] bg-[#FBF9F4] flex items-center justify-center text-[#7A6238]">
+                      {galleryPreviewUrl || galleryUrl.trim() ? (
+                        <img
+                          src={galleryPreviewUrl || galleryUrl.trim()}
+                          alt={galleryTitle || 'Gallery preview'}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="text-center space-y-1.5 px-4">
+                          <ImageIcon className="w-6 h-6 mx-auto opacity-60" />
+                          <p className="text-xs">Image preview appears here</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </form>
+              </div>
+
+              <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Camera className="w-4 h-4 text-[#7A6238]" />
+                    <h3 className="font-serif text-2xl font-normal">
+                      Published Gallery ({filteredGalleryMedia.length})
+                    </h3>
+                  </div>
+                  <input
+                    type="search"
+                    value={gallerySearch}
+                    onChange={(e) => setGallerySearch(e.target.value)}
+                    placeholder="Filter gallery photos..."
+                    className="px-3.5 py-2 text-xs bg-[#FBF9F4] border border-[#D8C19B] rounded-full sm:w-60"
+                  />
+                </div>
+
+                {filteredGalleryMedia.length === 0 ? (
+                  <p className="text-xs text-[#7A6238]">
+                    No gallery pictures match right now. Upload your first photo above.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    {filteredGalleryMedia.map((m) => (
+                      <div key={m.id} className="border border-[#DFD2BA] rounded-xl overflow-hidden bg-[#FBF9F4] flex flex-col">
+                        <img
+                          src={m.url}
+                          alt={m.altText || m.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-40 object-cover"
+                        />
+                        <div className="p-3.5 space-y-2 flex-1 flex flex-col justify-between">
+                          <p className="font-serif text-lg leading-snug text-[#163B59] line-clamp-2">
+                            {m.title}
+                          </p>
+                          <div className="flex items-center justify-between text-[11px] text-[#7A6238] pt-1 border-t border-[#EDE4D3]">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const shareableUrl = m.url.startsWith('data:')
+                                  ? `/api/media-image/${m.id}`
+                                  : m.url;
+                                void navigator.clipboard?.writeText(shareableUrl);
+                                showToast('Gallery image URL copied.');
+                              }}
+                              className="underline text-[#163B59]"
+                            >
+                              Copy URL
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void deleteMediaAsset(m.id);
+                                showToast('Gallery picture deleted.');
+                              }}
+                              className="text-red-700 hover:underline"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
