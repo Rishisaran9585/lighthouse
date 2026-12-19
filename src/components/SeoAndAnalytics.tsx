@@ -216,6 +216,10 @@ export function SeoAndAnalytics({ route, param }: SeoAndAnalyticsProps) {
           title: `Study Videos | ${settings.siteName}`,
           desc: 'Watch Christian teachings, biblical reflections, and spiritual study videos on LighthouseKeyes.',
         },
+        gallery: {
+          title: `Gallery | ${settings.siteName}`,
+          desc: 'Browse photography and visual reflections paired with titles in the LighthouseKeyes Gallery.',
+        },
         communities: {
           title: `Fellowship Communities | ${settings.siteName}`,
           desc: 'Join Bible study groups, prayer circles, and respectful Christian Q&A discussions.',

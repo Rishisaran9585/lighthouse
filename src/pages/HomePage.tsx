@@ -4,7 +4,6 @@ import { AppRoute, PHOTOS } from '../data/lighthouseData';
 import { usePlatform } from '../context/PlatformContext';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { EngagementStatsStrip } from '../components/EngagementBar';
-import { WhyWereHereSection } from '../components/WhyWereHereSection';
 
 interface HomePageProps {
   onNavigate: (route: AppRoute, param?: string) => void;
@@ -227,9 +226,6 @@ export function HomePage({ onNavigate }: HomePageProps) {
         </div>
       </div>
 
-      {/* WHY WE'RE HERE — Exact Editorial Feature */}
-      <WhyWereHereSection variant="home" />
-
       {/* 2. CENTRAL PHILOSOPHY — Desert, Lighthouse, Sea & Sky, Greek Pillars */}
       <section className="w-full bg-[#E9E0CE]/65 lk-vintage-grain border-y border-[#B69A62]/45 py-20">
         <div className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
@@ -353,20 +349,31 @@ export function HomePage({ onNavigate }: HomePageProps) {
               key={cat.id}
               type="button"
               onClick={() => onNavigate('category', cat.slug)}
-              className="group text-left lk-vintage-card rounded-2xl p-6 space-y-3"
+              className="group text-left lk-vintage-card rounded-2xl overflow-hidden flex flex-col focus:outline-none"
             >
-              <div className="flex items-center justify-between pb-2 border-b border-[#EDE4D3]">
+              <div className="relative aspect-[16/10] overflow-hidden bg-[#E9E0CE]">
+                <img
+                  src={cat.imageUrl}
+                  alt={cat.name}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+                />
+                <div className="pointer-events-none absolute inset-2.5 rounded-xl border border-white/35" aria-hidden="true" />
+              </div>
+              <div className="p-6 space-y-2.5 flex-1">
                 <p className="font-engraved text-[10px] uppercase tracking-[0.2em] text-[#7A6238] font-semibold">
                   Section {romanCategories[idx + 3]}
                 </p>
-                <span className="text-[#B69A62] text-xs group-hover:translate-x-0.5 transition-transform">
-                  →
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-serif text-2xl font-semibold text-[#163B59] group-hover:text-[#4B84A6] transition-colors">
+                    {cat.name}
+                  </h3>
+                  <span className="w-8 h-8 rounded-full border border-[#DFD2BA] flex items-center justify-center text-[#163B59] group-hover:bg-[#163B59] group-hover:text-white group-hover:border-[#163B59] transition-colors shrink-0">
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+                <p className="text-xs text-[#45637A] leading-relaxed line-clamp-3">{cat.description}</p>
               </div>
-              <h3 className="font-serif text-2xl font-semibold text-[#163B59] group-hover:text-[#4B84A6] transition-colors">
-                {cat.name}
-              </h3>
-              <p className="text-xs text-[#45637A] leading-relaxed line-clamp-3">{cat.description}</p>
             </button>
           ))}
         </div>
@@ -451,7 +458,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                           {article.title}
                         </button>
                       </h3>
-                      <p className="font-article text-[15.5px] text-[#1A2E3D] leading-[1.5] line-clamp-3">
+                      <p className="lk-article-summary line-clamp-3">
                         {article.excerpt}
                       </p>
                     </div>

@@ -50,6 +50,11 @@ export function SiteFooter({ onNavigate }: SiteFooterProps) {
                 </button>
               </li>
               <li>
+                <button type="button" onClick={() => onNavigate('gallery')} className="hover:text-[#163B59] hover:underline underline-offset-4 transition-colors">
+                  Gallery
+                </button>
+              </li>
+              <li>
                 <button type="button" onClick={() => onNavigate('communities')} className="hover:text-[#163B59] hover:underline underline-offset-4 transition-colors">
                   Communities
                 </button>

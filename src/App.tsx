@@ -11,6 +11,7 @@ import { SiteFooter } from './components/SiteFooter';
 import { HomePage } from './pages/HomePage';
 import { ArticlesLibraryPage } from './pages/ArticlesLibraryPage';
 import { ChristianResourcesPages } from './pages/ChristianResourcesPages';
+import { GalleryPage } from './pages/GalleryPage';
 import { AdminPortalPage } from './pages/AdminPortalPage';
 import { SeoAndAnalytics } from './components/SeoAndAnalytics';
 
@@ -49,6 +50,8 @@ function parseRouteFromLocation(): RouteState {
       return { route: 'prayers' };
     case 'videos':
       return { route: 'videos' };
+    case 'gallery':
+      return { route: 'gallery' };
     case 'communities':
       return { route: 'communities' };
     case 'contact':
@@ -130,6 +133,8 @@ function AppShell() {
           state.route === 'accessibility') && (
           <ChristianResourcesPages route={state.route} onNavigate={handleNavigate} />
         )}
+
+        {state.route === 'gallery' && <GalleryPage onNavigate={handleNavigate} />}
 
         {state.route === 'admin' && <AdminPortalPage onNavigate={handleNavigate} />}
       </main>

@@ -278,6 +278,27 @@ function upgradeDefaultArticleArtwork(list: ArticleRecord[]): ArticleRecord[] {
   });
 }
 
+function ensureDefaultGalleryMedia(list: MediaRecord[], deletedIds: string[]): MediaRecord[] {
+  const defaultGalleryId = 'media-gallery-lighthouse-milky-way';
+  if (deletedIds.includes(defaultGalleryId)) {
+    return list;
+  }
+  if (list.some((m) => m.id === defaultGalleryId)) {
+    return list;
+  }
+  const seedItem = INITIAL_MEDIA.find((m) => m.id === defaultGalleryId);
+  return seedItem ? [...list, seedItem] : list;
+}
+
+function upgradeDefaultCategoryArtwork(list: CategoryRecord[]): CategoryRecord[] {
+  return list.map((cat) => {
+    if (cat.id === 'questions' && (!cat.imageUrl || cat.imageUrl === PHOTOS.wisdom)) {
+      return { ...cat, imageUrl: PHOTOS.questions };
+    }
+    return cat;
+  });
+}
+
 export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -685,7 +706,11 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
               .map((d) => ({ id: d.id, ...(d.data() as Omit<CategoryRecord, 'id'>) }))
               .sort((a, b) => a.order - b.order)
           : INITIAL_CATEGORIES;
-        setCategories(mergeWithPasscodeOverlay(baseCats, fallbackCms?.categories, [], false));
+        setCategories(
+          upgradeDefaultCategoryArtwork(
+            mergeWithPasscodeOverlay(baseCats, fallbackCms?.categories, [], false)
+          )
+        );
 
         const baseStudies = !studySnap.empty
           ? studySnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<BibleBookStudy, 'id'>) }))
@@ -738,7 +763,12 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           : hasSettingsDoc
             ? []
             : INITIAL_MEDIA;
-        setMedia(mergeWithPasscodeOverlay(baseMedia, fallbackCms?.media, deleted.media, false));
+        setMedia(
+          ensureDefaultGalleryMedia(
+            mergeWithPasscodeOverlay(baseMedia, fallbackCms?.media, deleted.media, false),
+            deleted.media
+          )
+        );
 
         if (hasSettingsDoc) {
           setSettings(fallbackCms?.settings ?? (settingsSnap.docs[0].data() as SiteSettingsRecord));
@@ -753,14 +783,23 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
             mergeWithPasscodeOverlay(ORIGINAL_ARTICLES, fallbackCms?.articles, deleted.articles, hasPasscodeOverlay)
           )
         );
-        setCategories(mergeWithPasscodeOverlay(INITIAL_CATEGORIES, fallbackCms?.categories, [], hasPasscodeOverlay));
+        setCategories(
+          upgradeDefaultCategoryArtwork(
+            mergeWithPasscodeOverlay(INITIAL_CATEGORIES, fallbackCms?.categories, [], hasPasscodeOverlay)
+          )
+        );
         setBibleStudies(mergeWithPasscodeOverlay(BIBLE_STUDY_BOOKS, fallbackCms?.bibleStudies, deleted.bibleStudies, hasPasscodeOverlay));
         setDailyVerses(mergeWithPasscodeOverlay(INITIAL_DAILY_VERSES, fallbackCms?.dailyVerses, deleted.dailyVerses, hasPasscodeOverlay));
         setPrayers(mergeWithPasscodeOverlay(INITIAL_PRAYERS, fallbackCms?.prayers, deleted.prayers, hasPasscodeOverlay));
         setVideos(mergeWithPasscodeOverlay(INITIAL_VIDEOS, fallbackCms?.videos, deleted.videos, hasPasscodeOverlay));
         setCommunities(mergeWithPasscodeOverlay(INITIAL_COMMUNITIES, fallbackCms?.communities, [], hasPasscodeOverlay));
         setQuestions(mergeWithPasscodeOverlay(INITIAL_QUESTIONS, fallbackCms?.questions, deleted.questions, hasPasscodeOverlay));
-        setMedia(mergeWithPasscodeOverlay(INITIAL_MEDIA, fallbackCms?.media, deleted.media, hasPasscodeOverlay));
+        setMedia(
+          ensureDefaultGalleryMedia(
+            mergeWithPasscodeOverlay(INITIAL_MEDIA, fallbackCms?.media, deleted.media, hasPasscodeOverlay),
+            deleted.media
+          )
+        );
         setSettings(fallbackCms?.settings ?? INITIAL_SETTINGS);
       }
 
@@ -789,14 +828,19 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
             (fallbackCms.articles ?? ORIGINAL_ARTICLES).filter((a) => !deleted.articles.includes(a.id))
           )
         );
-        setCategories(fallbackCms.categories ?? INITIAL_CATEGORIES);
+        setCategories(upgradeDefaultCategoryArtwork(fallbackCms.categories ?? INITIAL_CATEGORIES));
         setBibleStudies((fallbackCms.bibleStudies ?? BIBLE_STUDY_BOOKS).filter((b) => !deleted.bibleStudies.includes(b.id)));
         setDailyVerses((fallbackCms.dailyVerses ?? INITIAL_DAILY_VERSES).filter((v) => !deleted.dailyVerses.includes(v.id)));
         setPrayers((fallbackCms.prayers ?? INITIAL_PRAYERS).filter((p) => !deleted.prayers.includes(p.id)));
         setVideos((fallbackCms.videos ?? INITIAL_VIDEOS).filter((v) => !deleted.videos.includes(v.id)));
         setCommunities(fallbackCms.communities ?? INITIAL_COMMUNITIES);
         setQuestions((fallbackCms.questions ?? INITIAL_QUESTIONS).filter((qItem) => !deleted.questions.includes(qItem.id)));
-        setMedia((fallbackCms.media ?? INITIAL_MEDIA).filter((m) => !deleted.media.includes(m.id)));
+        setMedia(
+          ensureDefaultGalleryMedia(
+            (fallbackCms.media ?? INITIAL_MEDIA).filter((m) => !deleted.media.includes(m.id)),
+            deleted.media
+          )
+        );
         setSettings(fallbackCms.settings ?? INITIAL_SETTINGS);
       }
     } finally {

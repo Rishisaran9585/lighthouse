@@ -17,6 +17,7 @@ export type AppRoute =
   | 'daily-verse'
   | 'prayers'
   | 'videos'
+  | 'gallery'
   | 'communities'
   | 'contact'
   | 'privacy'
@@ -149,7 +150,7 @@ export interface SiteSettingsRecord {
 }
 
 export const PHOTOS = {
-  headerLighthouseSky: '/src/assets/images/header_lighthouse_balanced_sky_1797674002615.jpg',
+  headerLighthouseSky: '/src/assets/images/header_lighthouse_crisp_sky_1797679103641.jpg',
   heroLighthouse: '/src/assets/images/lighthouse_desert_sea_1797574248389.jpg',
   aboutSunrise: '/src/assets/images/pillars_sea_horizon_1797574248689.jpg',
   inspirational: '/src/assets/images/desert_dawn_coast_1797574248182.jpg',
@@ -158,6 +159,7 @@ export const PHOTOS = {
   faithPsalms: '/src/assets/images/psalms_ocean_scripture_1797574249949.jpg',
   theRestoration: '/src/assets/images/the_restoration_temple_1797673461675.jpg',
   theCreationWithin: '/src/assets/images/the_creation_within_1797673462766.jpg',
+  questions: '/src/assets/images/questions_stone_dialogue_1797680312158.jpg',
 };
 
 export const INITIAL_SETTINGS: SiteSettingsRecord = {
@@ -229,7 +231,7 @@ export const INITIAL_CATEGORIES: CategoryRecord[] = [
     name: 'Questions',
     slug: 'questions',
     description: 'Thoughtful biblical and spiritual questions inviting readers to explore Scripture together.',
-    imageUrl: PHOTOS.wisdom,
+    imageUrl: PHOTOS.questions,
     order: 7,
     featured: false,
   },
@@ -934,6 +936,24 @@ export const INITIAL_MEDIA: MediaRecord[] = [
     url: PHOTOS.theCreationWithin,
     source: 'ai-generated',
     createdAt: '2026-12-19T01:44:00Z',
+  },
+  {
+    id: 'media-gallery-lighthouse-milky-way',
+    title: 'Lighthouse Under the Milky Way',
+    altText: 'Crisp white lighthouse tower standing above a quiet ocean horizon beneath a clear starry Milky Way night sky',
+    folder: 'Gallery',
+    url: PHOTOS.headerLighthouseSky,
+    source: 'editorial',
+    createdAt: '2026-12-19T03:20:00Z',
+  },
+  {
+    id: 'media-questions',
+    title: 'Stone Dialogue Arch & Brass Lantern — Questions',
+    altText: 'Two carved limestone benches beneath a stone arch overlooking the deep blue sea with a brass lantern and leather journal',
+    folder: 'Categories',
+    url: PHOTOS.questions,
+    source: 'ai-generated',
+    createdAt: '2026-12-19T03:38:00Z',
   },
 ];
 

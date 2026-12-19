@@ -1244,7 +1244,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                         {editingArticle.author.trim() ? ` · ${editingArticle.author.trim()}` : ''} · {editingArticle.readTime}
                       </p>
                       <h1 className="font-article font-medium text-[clamp(2.1rem,4.2vw,3.25rem)] leading-[1.1] text-[#163B59]">{editingArticle.title || 'Untitled'}</h1>
-                      <p className="font-article text-[17.5px] sm:text-[18.5px] leading-[1.54] text-[#1A2E3D] max-w-3xl mt-3">{editingArticle.excerpt}</p>
+                      <p className="lk-article-summary max-w-3xl mt-3">{editingArticle.excerpt}</p>
                       {editingArticle.imageUrl && (
                         <img
                           src={editingArticle.imageUrl}

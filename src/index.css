@@ -88,6 +88,17 @@
   font-variant-numeric: lining-nums;
 }
 
+/* Standardized italic serif summary (excerpt) across all articles, cards, and previews */
+.lk-article-summary {
+  font-family: var(--font-serif) !important;
+  font-style: italic !important;
+  font-weight: 400 !important;
+  font-size: 19px !important;
+  line-height: 1.56 !important;
+  letter-spacing: normal !important;
+  color: #1A2E3D;
+}
+
 /* Full-bleed airy Sky Blue & Desert Sand sunlit atmospheric wash */
 .lk-aura-surface {
   background-color: #FBF9F4;

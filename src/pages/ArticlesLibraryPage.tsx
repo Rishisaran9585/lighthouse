@@ -278,7 +278,7 @@ export function ArticlesLibraryPage({
               {currentArticle.title}
             </h1>
 
-            <p className="font-article text-[17.5px] sm:text-[18.5px] text-[#1A2E3D] leading-[1.54] max-w-3xl mt-3">
+            <p className="lk-article-summary max-w-3xl mt-3">
               {currentArticle.excerpt}
             </p>
 
@@ -941,7 +941,7 @@ export function ArticlesLibraryPage({
                               {article.title}
                             </button>
                           </h2>
-                          <p className="font-article text-[15.5px] text-[#1A2E3D] line-clamp-3 leading-[1.5]">
+                          <p className="lk-article-summary line-clamp-3">
                             {article.excerpt}
                           </p>
                         </div>

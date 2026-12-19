@@ -16,6 +16,7 @@ export function SiteHeader({ currentRoute, onNavigate }: SiteHeaderProps) {
     { route: 'bible-study', label: 'Bible Study' },
     { route: 'daily-verse', label: 'Daily Word' },
     { route: 'prayers', label: 'Prayers' },
+    { route: 'gallery', label: 'Gallery' },
     { route: 'about', label: 'About' },
   ];
 
@@ -31,14 +32,30 @@ export function SiteHeader({ currentRoute, onNavigate }: SiteHeaderProps) {
         {/* Subtle gilded brass top hairline */}
         <div className="relative z-20 h-[2px] w-full lk-brass-hairline" aria-hidden="true" />
 
-        {/* Full-bleed matching starry Milky Way & radiating golden light-ray backdrop */}
-        <img
-          src={PHOTOS.headerLighthouseSky}
-          alt=""
+        {/* Crisp left and right starry Milky Way sky wings (zero blur, zero stretched lantern haze) */}
+        <div
+          className="pointer-events-none absolute inset-y-0 left-0 w-1/2 overflow-hidden select-none"
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full object-cover object-[50%_31%] scale-105 blur-[1px] select-none"
-        />
-        {/* Full uncropped lighthouse (spire to base) blended seamlessly into the sky */}
+        >
+          <img
+            src={PHOTOS.headerLighthouseSky}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-[260%] max-w-none h-auto min-h-full object-cover object-left"
+          />
+        </div>
+        <div
+          className="pointer-events-none absolute inset-y-0 right-0 w-1/2 overflow-hidden select-none"
+          aria-hidden="true"
+        >
+          <img
+            src={PHOTOS.headerLighthouseSky}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="absolute right-0 top-1/2 -translate-y-1/2 w-[260%] max-w-none h-auto min-h-full object-cover object-right"
+          />
+        </div>
+        {/* Full uncropped razor-sharp lighthouse (spire to base) blended cleanly into the starry sky */}
         <div
           className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
           aria-hidden="true"
@@ -46,12 +63,13 @@ export function SiteHeader({ currentRoute, onNavigate }: SiteHeaderProps) {
           <img
             src={PHOTOS.headerLighthouseSky}
             alt=""
-            className="h-full w-auto max-w-none [mask-image:linear-gradient(to_right,transparent_0%,black_22%,black_78%,transparent_100%)] select-none"
+            referrerPolicy="no-referrer"
+            className="h-full w-auto max-w-none [mask-image:linear-gradient(to_right,transparent_0%,black_24%,black_76%,transparent_100%)] select-none"
           />
         </div>
-        {/* Subtle edge legibility veil keeping the Milky Way and golden beams vivid */}
+        {/* Subtle outer-edge contrast gradient for wordmark/CTA legibility only (center stays 100% clear) */}
         <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B1724]/25 via-transparent to-[#0B1724]/25"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B1724]/30 via-transparent to-[#0B1724]/30"
           aria-hidden="true"
         />
 
