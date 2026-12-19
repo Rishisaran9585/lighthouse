@@ -3,6 +3,7 @@
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Cormorant Garamond", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-article: "EB Garamond", "Cormorant Garamond", Georgia, Cambria, "Times New Roman", Times, serif;
   --font-brand: "Kelly Slab", "UnifrakturMaguntia", Georgia, serif;
   --font-oldenglish: "UnifrakturMaguntia", "Old English Text MT", "Cloister Black", cursive, serif;
   --font-kelly: "Kelly Slab", Georgia, serif;
@@ -79,6 +80,12 @@
 /* Classical engraved capital letters & Roman numerals */
 .font-engraved {
   font-family: var(--font-engraved);
+}
+
+/* Standardized upright editorial article font */
+.font-article {
+  font-family: var(--font-article);
+  font-variant-numeric: lining-nums;
 }
 
 /* Full-bleed airy Sky Blue & Desert Sand sunlit atmospheric wash */
@@ -165,6 +172,128 @@
     rgba(182, 154, 98, 0.65) 80%,
     transparent 100%
   );
+}
+
+/* Standardized editorial article typography — upright EB Garamond with tight uniform gaps */
+.lk-article-body {
+  font-family: var(--font-article) !important;
+  font-variant-numeric: lining-nums;
+  font-style: normal;
+  font-weight: 400;
+  font-size: 17.5px;
+  line-height: 1.54;
+  color: #1A2E3D;
+  overflow-wrap: break-word;
+}
+
+@media (min-width: 640px) {
+  .lk-article-body {
+    font-size: 18.5px;
+  }
+}
+
+.lk-article-body :is(p, div, li, blockquote) {
+  font-family: var(--font-article) !important;
+  font-variant-numeric: lining-nums;
+  font-size: inherit !important;
+  line-height: 1.54 !important;
+}
+
+.lk-article-body :is(span, a, em, i, u, s, strong, b) {
+  font-family: var(--font-article) !important;
+  font-variant-numeric: lining-nums;
+  font-size: inherit !important;
+  line-height: inherit !important;
+}
+
+.lk-article-body :is(p, div) {
+  margin: 0 0 12px 0 !important;
+  padding: 0 !important;
+  color: #1A2E3D;
+  font-style: normal;
+  font-weight: 400;
+}
+
+.lk-article-body :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-article) !important;
+  font-variant-numeric: lining-nums;
+  font-style: normal !important;
+  font-weight: 500 !important;
+  font-size: 25px !important;
+  line-height: 1.24 !important;
+  color: #163B59 !important;
+  margin: 22px 0 10px 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
+
+@media (min-width: 640px) {
+  .lk-article-body :is(h1, h2, h3, h4, h5, h6) {
+    font-size: 28px !important;
+  }
+}
+
+.lk-article-body :is(ul, ol) {
+  margin: 0 0 12px 0 !important;
+  padding-left: 1.65rem !important;
+  color: #1A2E3D;
+}
+
+.lk-article-body ul {
+  list-style-type: disc;
+}
+
+.lk-article-body ol {
+  list-style-type: decimal;
+}
+
+.lk-article-body li {
+  margin: 0 0 4px 0 !important;
+  padding: 0 !important;
+  font-style: normal;
+  font-weight: 400;
+  color: #1A2E3D;
+}
+
+.lk-article-body li:last-child {
+  margin-bottom: 0 !important;
+}
+
+.lk-article-body blockquote {
+  margin: 0 0 12px 0 !important;
+  padding: 2px 0 2px 18px !important;
+  border-left: 3px solid #B69A62 !important;
+  color: #1A2E3D !important;
+  font-style: normal !important;
+}
+
+.lk-article-body :is(strong, b) {
+  font-weight: 600 !important;
+  color: #163B59;
+}
+
+.lk-article-body :is(em, i) {
+  font-style: italic !important;
+}
+
+.lk-article-body a {
+  color: #163B59;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.lk-article-body hr {
+  margin: 18px 0 !important;
+  border: 0 !important;
+  border-top: 1px solid #DFD2BA !important;
+}
+
+.lk-article-body > :first-child {
+  margin-top: 0 !important;
+}
+
+.lk-article-body > :last-child {
+  margin-bottom: 0 !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -37,6 +37,7 @@ import {
   INITIAL_VIDEOS,
   MediaRecord,
   ORIGINAL_ARTICLES,
+  PHOTOS,
   PrayerRecord,
   QuestionRecord,
   SiteSettingsRecord,
@@ -263,6 +264,18 @@ function mergeWithPasscodeOverlay<T extends { id: string }>(
     }
   }
   return merged;
+}
+
+function upgradeDefaultArticleArtwork(list: ArticleRecord[]): ArticleRecord[] {
+  return list.map((art) => {
+    if (art.id === 'art-1-the-restoration' && (!art.imageUrl || art.imageUrl === PHOTOS.inspirational)) {
+      return { ...art, imageUrl: PHOTOS.theRestoration };
+    }
+    if (art.id === 'art-8-the-creation-within' && (!art.imageUrl || art.imageUrl === PHOTOS.faithPsalms)) {
+      return { ...art, imageUrl: PHOTOS.theCreationWithin };
+    }
+    return art;
+  });
 }
 
 export function PlatformProvider({ children }: { children: React.ReactNode }) {
@@ -552,11 +565,11 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
 
   const loadCollections = useCallback(async (firebaseAdminActive: boolean) => {
     setLoadingData(true);
+    const serverCmsPromise: Promise<PersistedCmsState | null> = fetch('/api/cms-state')
+      .then(async (r) => (r.ok ? ((await r.json()) as { state?: PersistedCmsState | null }) : { state: null }))
+      .then((d) => d.state || null)
+      .catch(() => null);
     try {
-      const serverCmsPromise = fetch('/api/cms-state')
-        .then(async (r) => (r.ok ? ((await r.json()) as { state?: PersistedCmsState | null }) : { state: null }))
-        .then((d) => d.state || null)
-        .catch(() => null);
 
       const articlesQuery = firebaseAdminActive
         ? query(collection(db, 'articles'), limit(100))
@@ -662,9 +675,9 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
             ? []
             : ORIGINAL_ARTICLES;
         setArticles(
-          mergeWithPasscodeOverlay(baseArticles, fallbackCms?.articles, deleted.articles, false).sort((a, b) =>
-            b.publishedDate.localeCompare(a.publishedDate)
-          )
+          upgradeDefaultArticleArtwork(
+            mergeWithPasscodeOverlay(baseArticles, fallbackCms?.articles, deleted.articles, false)
+          ).sort((a, b) => b.publishedDate.localeCompare(a.publishedDate))
         );
 
         const baseCats = !catSnap.empty
@@ -735,7 +748,11 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       } else {
         setFirestoreSeeded(false);
         liveRef.current.firestoreSeeded = false;
-        setArticles(mergeWithPasscodeOverlay(ORIGINAL_ARTICLES, fallbackCms?.articles, deleted.articles, hasPasscodeOverlay));
+        setArticles(
+          upgradeDefaultArticleArtwork(
+            mergeWithPasscodeOverlay(ORIGINAL_ARTICLES, fallbackCms?.articles, deleted.articles, hasPasscodeOverlay)
+          )
+        );
         setCategories(mergeWithPasscodeOverlay(INITIAL_CATEGORIES, fallbackCms?.categories, [], hasPasscodeOverlay));
         setBibleStudies(mergeWithPasscodeOverlay(BIBLE_STUDY_BOOKS, fallbackCms?.bibleStudies, deleted.bibleStudies, hasPasscodeOverlay));
         setDailyVerses(mergeWithPasscodeOverlay(INITIAL_DAILY_VERSES, fallbackCms?.dailyVerses, deleted.dailyVerses, hasPasscodeOverlay));
@@ -755,10 +772,23 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (error) {
       console.warn('Using fallback editorial archive:', error);
-      const fallbackCms = readLocalCmsCache();
+      const serverCms = await serverCmsPromise;
+      const localCms = readLocalCmsCache();
+      const serverTime = serverCms?.updatedAt || '';
+      const localTime = localCms?.updatedAt || '';
+      const fallbackCms =
+        serverCms && localCms
+          ? localTime > serverTime
+            ? localCms
+            : serverCms
+          : serverCms || localCms;
       if (fallbackCms?.initialized) {
         const deleted = normalizeDeletedIds(fallbackCms.deletedIds);
-        setArticles((fallbackCms.articles ?? ORIGINAL_ARTICLES).filter((a) => !deleted.articles.includes(a.id)));
+        setArticles(
+          upgradeDefaultArticleArtwork(
+            (fallbackCms.articles ?? ORIGINAL_ARTICLES).filter((a) => !deleted.articles.includes(a.id))
+          )
+        );
         setCategories(fallbackCms.categories ?? INITIAL_CATEGORIES);
         setBibleStudies((fallbackCms.bibleStudies ?? BIBLE_STUDY_BOOKS).filter((b) => !deleted.bibleStudies.includes(b.id)));
         setDailyVerses((fallbackCms.dailyVerses ?? INITIAL_DAILY_VERSES).filter((v) => !deleted.dailyVerses.includes(v.id)));

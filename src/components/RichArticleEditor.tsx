@@ -4,9 +4,7 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
-  Heading1,
   Heading2,
-  Heading3,
   Italic,
   List,
   ListOrdered,
@@ -19,6 +17,7 @@ import {
 import {
   isRichHtmlContent,
   markdownBlocksToHtml,
+  normalizeArticleHtml,
   plainTextToHtml,
   sanitizePastedHtml,
 } from '../lib/articleContent';
@@ -95,18 +94,7 @@ export function RichArticleEditor({ value, onChange }: RichArticleEditorProps) {
         </button>
         <button
           type="button"
-          title="Heading 1"
-          onMouseDown={(e) => {
-            e.preventDefault();
-            runCommand('formatBlock', 'H1');
-          }}
-          className={toolBtn}
-        >
-          <Heading1 className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          title="Heading 2"
+          title="Section Heading"
           onMouseDown={(e) => {
             e.preventDefault();
             runCommand('formatBlock', 'H2');
@@ -114,17 +102,7 @@ export function RichArticleEditor({ value, onChange }: RichArticleEditorProps) {
           className={toolBtn}
         >
           <Heading2 className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          title="Heading 3"
-          onMouseDown={(e) => {
-            e.preventDefault();
-            runCommand('formatBlock', 'H3');
-          }}
-          className={toolBtn}
-        >
-          <Heading3 className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Heading</span>
         </button>
 
         <span className="w-px h-5 bg-[#DFD2BA] mx-1" aria-hidden="true" />
@@ -260,18 +238,18 @@ export function RichArticleEditor({ value, onChange }: RichArticleEditorProps) {
         </button>
       </div>
 
-      {/* Word Document Surface */}
+      {/* Standardized Editorial Document Surface */}
       <div
         ref={editorRef}
         contentEditable
         suppressContentEditableWarning
         onInput={emitChange}
         onPaste={handlePaste}
-        className="min-h-[340px] max-h-[620px] overflow-y-auto px-5 sm:px-7 py-5 text-[15.5px] leading-[1.78] text-[#1C384E] focus:outline-none [&_h1]:font-serif [&_h1]:text-3xl [&_h1]:font-semibold [&_h1]:text-[#163B59] [&_h1]:mt-5 [&_h1]:mb-2.5 [&_h2]:font-serif [&_h2]:text-2xl [&_h2]:font-medium [&_h2]:text-[#163B59] [&_h2]:mt-5 [&_h2]:mb-2 [&_h2]:pb-1 [&_h2]:border-b [&_h2]:border-[#EDE4D3] [&_h3]:font-serif [&_h3]:text-xl [&_h3]:font-medium [&_h3]:text-[#163B59] [&_h3]:mt-4 [&_h3]:mb-1.5 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:mb-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:mb-3 [&_li]:mb-1 [&_blockquote]:border-l-4 [&_blockquote]:border-[#B69A62] [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-[#2E4D66] [&_blockquote]:my-3 [&_a]:text-[#163B59] [&_a]:underline [&_hr]:my-5 [&_hr]:border-[#DFD2BA]"
+        className="lk-article-body min-h-[340px] max-h-[620px] overflow-y-auto px-5 sm:px-7 py-5 focus:outline-none"
       />
 
       <div className="px-4 py-2 bg-[#FBF9F4] border-t border-[#EDE4D3] text-[11px] text-[#7A6238]">
-        Paste formatted text directly from Microsoft Word, Google Docs, or web articles — headings, alignment, bullets, and numbered points are preserved.
+        Paste text from Word, Google Docs, or the web — font, heading size, and paragraph spacing are automatically standardized to match all published articles.
       </div>
     </div>
   );
@@ -298,77 +276,45 @@ function renderSafeNode(node: Node, key: React.Key): React.ReactNode {
 
   switch (tag) {
     case 'h1':
-      return (
-        <h1 key={key} style={alignStyle} className="font-serif font-semibold text-3xl sm:text-4xl text-[#163B59] pt-5 pb-1">
-          {children}
-        </h1>
-      );
     case 'h2':
-      return (
-        <h2
-          key={key}
-          style={alignStyle}
-          className="font-serif font-medium text-3xl text-[#163B59] pt-6 pb-1 border-b border-[#EDE4D3]"
-        >
-          {children}
-        </h2>
-      );
     case 'h3':
     case 'h4':
+    case 'h5':
+    case 'h6':
       return (
-        <h3 key={key} style={alignStyle} className="font-serif font-medium text-2xl text-[#163B59] pt-4">
+        <h2 key={key} style={alignStyle}>
           {children}
-        </h3>
+        </h2>
       );
     case 'p':
     case 'div':
       return (
-        <p key={key} style={alignStyle} className="leading-[1.85]">
+        <p key={key} style={alignStyle}>
           {children}
         </p>
       );
     case 'ul':
-      return (
-        <ul key={key} className="list-disc pl-6 space-y-1.5">
-          {children}
-        </ul>
-      );
+      return <ul key={key}>{children}</ul>;
     case 'ol':
-      return (
-        <ol key={key} className="list-decimal pl-6 space-y-1.5">
-          {children}
-        </ol>
-      );
+      return <ol key={key}>{children}</ol>;
     case 'li':
       return (
-        <li key={key} style={alignStyle} className="leading-[1.75]">
+        <li key={key} style={alignStyle}>
           {children}
         </li>
       );
     case 'blockquote':
       return (
-        <blockquote
-          key={key}
-          style={alignStyle}
-          className="border-l-4 border-[#B69A62] pl-5 py-1 italic font-serif text-xl text-[#2E4D66]"
-        >
+        <blockquote key={key} style={alignStyle}>
           {children}
         </blockquote>
       );
     case 'strong':
     case 'b':
-      return (
-        <strong key={key} className="font-semibold text-[#163B59]">
-          {children}
-        </strong>
-      );
+      return <strong key={key}>{children}</strong>;
     case 'em':
     case 'i':
-      return (
-        <em key={key} className="italic">
-          {children}
-        </em>
-      );
+      return <em key={key}>{children}</em>;
     case 'u':
       return (
         <u key={key} className="underline underline-offset-2">
@@ -380,18 +326,12 @@ function renderSafeNode(node: Node, key: React.Key): React.ReactNode {
     case 'br':
       return <br key={key} />;
     case 'hr':
-      return <hr key={key} className="border-[#DFD2BA] my-6" />;
+      return <hr key={key} />;
     case 'a': {
       const href = (el.getAttribute('href') || '').trim();
       if (/^https?:\/\//i.test(href) || /^mailto:/i.test(href)) {
         return (
-          <a
-            key={key}
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#163B59] underline underline-offset-4 hover:text-[#7A6238]"
-          >
+          <a key={key} href={href} target="_blank" rel="noopener noreferrer">
             {children}
           </a>
         );
@@ -420,48 +360,42 @@ export function RichArticleContent({ content }: { content: string }) {
   if (!content) return null;
 
   if (!isRichHtmlContent(content)) {
-    const blocks = content.split('\n\n');
+    const blocks = content
+      .replace(/\r\n/g, '\n')
+      .split(/\n{2,}/)
+      .map((b) => b.trim())
+      .filter(Boolean);
     return (
-      <div className="space-y-6 text-[17.5px] leading-[1.85] text-[#1C384E]">
+      <div className="lk-article-body">
         {blocks.map((block, idx) => {
-          if (block.startsWith('## ')) {
-            return (
-              <h2
-                key={idx}
-                className="font-serif font-medium text-3xl text-[#163B59] pt-6 pb-1 border-b border-[#EDE4D3]"
-              >
-                {block.replace(/^##\s+/, '')}
-              </h2>
-            );
+          if (block.startsWith('## ') || block.startsWith('### ') || block.startsWith('# ')) {
+            return <h2 key={idx}>{block.replace(/^#{1,6}\s+/, '')}</h2>;
           }
-          return (
-            <p
-              key={idx}
-              className={
-                idx === 1
-                  ? 'first-letter:text-5xl first-letter:font-serif first-letter:font-semibold first-letter:float-left first-letter:mr-3 first-letter:leading-none first-letter:text-[#163B59]'
-                  : ''
-              }
-            >
-              {block}
-            </p>
-          );
+          return <p key={idx}>{block}</p>;
         })}
       </div>
     );
   }
 
-  const sanitized = sanitizePastedHtml(content);
+  const normalized = normalizeArticleHtml(content);
   const parsed =
-    typeof DOMParser !== 'undefined' ? new DOMParser().parseFromString(sanitized, 'text/html') : null;
+    typeof DOMParser !== 'undefined' ? new DOMParser().parseFromString(normalized, 'text/html') : null;
 
   if (!parsed) {
-    return <p className="text-[17.5px] leading-[1.85] text-[#1C384E] whitespace-pre-line">{content}</p>;
+    return (
+      <div className="lk-article-body">
+        <p className="whitespace-pre-line">{content}</p>
+      </div>
+    );
   }
 
+  const nodes = Array.from(parsed.body.childNodes).filter(
+    (node) => !(node.nodeType === Node.TEXT_NODE && !node.textContent?.trim())
+  );
+
   return (
-    <div className="space-y-4 text-[17.5px] leading-[1.85] text-[#1C384E]">
-      {Array.from(parsed.body.childNodes).map((node, idx) => renderSafeNode(node, `node-${idx}`))}
+    <div className="lk-article-body">
+      {nodes.map((node, idx) => renderSafeNode(node, `node-${idx}`))}
     </div>
   );
 }

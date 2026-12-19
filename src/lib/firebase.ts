@@ -3,22 +3,34 @@ import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, initializeFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+function resolveEnv(value: string | undefined, fallback: string): string {
+  const trimmed = (value || '').trim();
+  return trimmed || fallback;
+}
+
 const resolvedFirebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseConfig.apiKey,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfig.authDomain,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseConfig.projectId,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfig.storageBucket,
-  messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfig.messagingSenderId,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseConfig.appId,
-  firestoreDatabaseId:
-    import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID || firebaseConfig.firestoreDatabaseId,
+  apiKey: resolveEnv(import.meta.env.VITE_FIREBASE_API_KEY, firebaseConfig.apiKey),
+  authDomain: resolveEnv(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, firebaseConfig.authDomain),
+  projectId: resolveEnv(import.meta.env.VITE_FIREBASE_PROJECT_ID, firebaseConfig.projectId),
+  storageBucket: resolveEnv(
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+    firebaseConfig.storageBucket
+  ),
+  messagingSenderId: resolveEnv(
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+    firebaseConfig.messagingSenderId
+  ),
+  appId: resolveEnv(import.meta.env.VITE_FIREBASE_APP_ID, firebaseConfig.appId),
+  firestoreDatabaseId: resolveEnv(
+    import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID,
+    firebaseConfig.firestoreDatabaseId
+  ),
 };
 
 const app = initializeApp(resolvedFirebaseConfig);
 export const db = initializeFirestore(
   app,
-  { experimentalAutoDetectLongPolling: true },
+  { experimentalForceLongPolling: true },
   resolvedFirebaseConfig.firestoreDatabaseId
 );
 export const auth = getAuth(app);
@@ -78,12 +90,22 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection() {
+async function testConnection(isRetry = false): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes('the client is offline')) {
+      if (!isRetry) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        return testConnection(true);
+      }
+      console.warn(
+        'Firestore backend did not respond yet; continuing with cached/server editorial archive until connectivity returns.'
+      );
     }
   }
 }

@@ -149,13 +149,15 @@ export interface SiteSettingsRecord {
 }
 
 export const PHOTOS = {
-  headerLighthouseSky: '/src/assets/images/header_lighthouse_sky_1797664859031.jpg',
+  headerLighthouseSky: '/src/assets/images/header_lighthouse_balanced_sky_1797674002615.jpg',
   heroLighthouse: '/src/assets/images/lighthouse_desert_sea_1797574248389.jpg',
   aboutSunrise: '/src/assets/images/pillars_sea_horizon_1797574248689.jpg',
   inspirational: '/src/assets/images/desert_dawn_coast_1797574248182.jpg',
   wisdom: '/src/assets/images/bible_greek_pillar_1797574249186.jpg',
   healing: '/src/assets/images/olive_limestone_courtyard_1797574250629.jpg',
   faithPsalms: '/src/assets/images/psalms_ocean_scripture_1797574249949.jpg',
+  theRestoration: '/src/assets/images/the_restoration_temple_1797673461675.jpg',
+  theCreationWithin: '/src/assets/images/the_creation_within_1797673462766.jpg',
 };
 
 export const INITIAL_SETTINGS: SiteSettingsRecord = {
@@ -245,7 +247,7 @@ export const ORIGINAL_ARTICLES: ArticleRecord[] = [
     author: 'Pramod Creohub',
     publishedDate: '2026-02-11',
     readTime: '4 min read',
-    imageUrl: PHOTOS.inspirational,
+    imageUrl: PHOTOS.theRestoration,
     scriptureRefs: ['Zechariah 3:1–10', 'Haggai 2:6–9', 'Ezra 3:10–13'],
     subheadings: [
       'The Restoration of Joshua',
@@ -487,7 +489,7 @@ No sojourner crosses the wilderness alone. Romans 9 speaks of a preserved remnan
     author: 'Mahesh S',
     publishedDate: '2025-12-19',
     readTime: '1 min read',
-    imageUrl: PHOTOS.faithPsalms,
+    imageUrl: PHOTOS.theCreationWithin,
     scriptureRefs: ['Genesis 1:1–2:3', '2 Corinthians 4:6', 'Hebrews 4:9–11'],
     subheadings: [
       'Light Entering the Mind',
@@ -914,6 +916,24 @@ export const INITIAL_MEDIA: MediaRecord[] = [
     url: PHOTOS.faithPsalms,
     source: 'editorial',
     createdAt: '2026-12-17T08:25:00Z',
+  },
+  {
+    id: 'media-the-restoration',
+    title: 'Rebuilding of the Second Temple — The Restoration',
+    altText: 'Ancient pale limestone stones of the Second Temple in Jerusalem being rebuilt in golden dawn light over olive groves',
+    folder: 'Articles',
+    url: PHOTOS.theRestoration,
+    source: 'ai-generated',
+    createdAt: '2026-12-19T01:44:00Z',
+  },
+  {
+    id: 'media-the-creation-within',
+    title: 'First Light Over Still Waters — The Creation Within',
+    altText: 'Golden morning light piercing parting clouds over deep blue ocean waters and pale limestone cliffs evoking Genesis creation and rest',
+    folder: 'Articles',
+    url: PHOTOS.theCreationWithin,
+    source: 'ai-generated',
+    createdAt: '2026-12-19T01:44:00Z',
   },
 ];
 

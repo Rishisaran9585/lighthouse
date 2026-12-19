@@ -44,6 +44,7 @@ import { VideoPlayerModal } from '../components/VideoPlayerModal';
 import {
   extractPlainTextFromContent,
   extractSubheadingsFromContent,
+  normalizeArticleHtml,
 } from '../lib/articleContent';
 import {
   extractVimeoId,
@@ -683,7 +684,8 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       }
     }
 
-    const extractedSubheadings = extractSubheadingsFromContent(editingArticle.content);
+    const normalizedContent = normalizeArticleHtml(editingArticle.content).slice(0, 200000);
+    const extractedSubheadings = extractSubheadingsFromContent(normalizedContent);
 
     setSavingKey('article');
     try {
@@ -692,7 +694,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
         title: cleanTitle.slice(0, 180),
         slug: cleanSlug,
         excerpt: cleanExcerpt,
-        content: editingArticle.content.slice(0, 200000),
+        content: normalizedContent,
         author: cleanAuthor,
         readTime: cleanReadTime,
         publishedDate: cleanDate,
@@ -1241,8 +1243,8 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                         {editingArticle.category}
                         {editingArticle.author.trim() ? ` · ${editingArticle.author.trim()}` : ''} · {editingArticle.readTime}
                       </p>
-                      <h1 className="font-serif text-4xl font-normal">{editingArticle.title || 'Untitled'}</h1>
-                      <p className="text-sm text-[#2E4D66] italic">{editingArticle.excerpt}</p>
+                      <h1 className="font-article font-medium text-[clamp(2.1rem,4.2vw,3.25rem)] leading-[1.1] text-[#163B59]">{editingArticle.title || 'Untitled'}</h1>
+                      <p className="font-article text-[17.5px] sm:text-[18.5px] leading-[1.54] text-[#1A2E3D] max-w-3xl mt-3">{editingArticle.excerpt}</p>
                       {editingArticle.imageUrl && (
                         <img
                           src={editingArticle.imageUrl}

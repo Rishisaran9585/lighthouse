@@ -240,7 +240,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 <span>The Visual &amp; Spiritual Vision</span>
               </p>
               <h2 className="font-serif font-semibold text-4xl sm:text-5xl leading-[1.08] text-[#163B59] text-balance">
-                A Beacon Between Desert Search and{' '}
+                A Beacon Between Desert and{' '}
                 <span className="italic text-[#4B84A6]">Open Sea</span>
               </h2>
             </div>
@@ -451,7 +451,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                           {article.title}
                         </button>
                       </h3>
-                      <p className="text-xs sm:text-sm text-[#45637A] leading-relaxed line-clamp-3">
+                      <p className="font-article text-[15.5px] text-[#1A2E3D] leading-[1.5] line-clamp-3">
                         {article.excerpt}
                       </p>
                     </div>

@@ -10,11 +10,15 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function normalizeInlineText(text: string): string {
+  return text.replace(/\u00A0/g, ' ').replace(/[ \t]+/g, ' ');
+}
+
 export function markdownBlocksToHtml(content: string): string {
   const trimmed = content.trim();
   if (!trimmed) return '<p></p>';
   if (isRichHtmlContent(trimmed)) {
-    return trimmed;
+    return sanitizePastedHtml(trimmed);
   }
   const blocks = trimmed.split(/\n{2,}/);
   return blocks
@@ -71,6 +75,8 @@ const ALLOWED_TAGS = new Set([
   'h2',
   'h3',
   'h4',
+  'h5',
+  'h6',
   'p',
   'div',
   'br',
@@ -124,7 +130,10 @@ function sanitizeChildNodes(parent: Node, doc: Document): Node[] {
   const result: Node[] = [];
   parent.childNodes.forEach((child) => {
     if (child.nodeType === Node.TEXT_NODE) {
-      result.push(doc.createTextNode(child.textContent || ''));
+      const cleanedText = normalizeInlineText(child.textContent || '');
+      if (cleanedText) {
+        result.push(doc.createTextNode(cleanedText));
+      }
       return;
     }
     if (child.nodeType !== Node.ELEMENT_NODE) {
@@ -159,7 +168,8 @@ function sanitizeChildNodes(parent: Node, doc: Document): Node[] {
       return;
     }
 
-    const cleanTag = tag === 'div' ? 'p' : tag;
+    // Standardize all section headings (h1-h6) to h2 and div wrappers to p
+    const cleanTag = /^h[1-6]$/.test(tag) ? 'h2' : tag === 'div' ? 'p' : tag;
     const cleanEl = doc.createElement(cleanTag);
 
     if (cleanTag === 'a') {
@@ -172,7 +182,7 @@ function sanitizeChildNodes(parent: Node, doc: Document): Node[] {
     }
 
     const align = extractSafeTextAlign(el);
-    if (align && ['h1', 'h2', 'h3', 'h4', 'p', 'blockquote', 'li'].includes(cleanTag)) {
+    if (align && ['h2', 'p', 'blockquote', 'li'].includes(cleanTag)) {
       cleanEl.style.textAlign = align;
     }
 
@@ -180,9 +190,16 @@ function sanitizeChildNodes(parent: Node, doc: Document): Node[] {
       const fw = el.style?.fontWeight?.toLowerCase() || '';
       const fs = el.style?.fontStyle?.toLowerCase() || '';
       const td = el.style?.textDecoration?.toLowerCase() || el.style?.textDecorationLine?.toLowerCase() || '';
-      if (fw === 'bold' || Number(fw) >= 600) cleanEl.style.fontWeight = 'bold';
-      if (fs === 'italic') cleanEl.style.fontStyle = 'italic';
-      if (td.includes('underline')) cleanEl.style.textDecoration = 'underline';
+      const isBold = fw === 'bold' || Number(fw) >= 600;
+      const isItalic = fs === 'italic';
+      const isUnderline = td.includes('underline');
+      if (!isBold && !isItalic && !isUnderline) {
+        sanitizeChildNodes(el, doc).forEach((n) => result.push(n));
+        return;
+      }
+      if (isBold) cleanEl.style.fontWeight = 'bold';
+      if (isItalic) cleanEl.style.fontStyle = 'italic';
+      if (isUnderline) cleanEl.style.textDecoration = 'underline';
     }
 
     if (cleanTag !== 'br' && cleanTag !== 'hr') {
@@ -211,6 +228,198 @@ function sanitizeChildNodes(parent: Node, doc: Document): Node[] {
   return grouped;
 }
 
+function isEffectivelyEmptyNode(node: Node): boolean {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return !(node.textContent || '').replace(/\u00A0/g, ' ').trim();
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return true;
+  const el = node as HTMLElement;
+  const tag = el.tagName.toLowerCase();
+  if (tag === 'hr') return false;
+  if (tag === 'br') return true;
+  return Array.from(el.childNodes).every(isEffectivelyEmptyNode);
+}
+
+function trimEdgeBreaks(el: HTMLElement): void {
+  while (el.firstChild) {
+    const first = el.firstChild;
+    if (
+      (first.nodeType === Node.ELEMENT_NODE && (first as HTMLElement).tagName.toLowerCase() === 'br') ||
+      (first.nodeType === Node.TEXT_NODE && !(first.textContent || '').trim())
+    ) {
+      el.removeChild(first);
+    } else {
+      break;
+    }
+  }
+  while (el.lastChild) {
+    const last = el.lastChild;
+    if (
+      (last.nodeType === Node.ELEMENT_NODE && (last as HTMLElement).tagName.toLowerCase() === 'br') ||
+      (last.nodeType === Node.TEXT_NODE && !(last.textContent || '').trim())
+    ) {
+      el.removeChild(last);
+    } else {
+      break;
+    }
+  }
+}
+
+function splitParagraphOnDoubleBreaks(pEl: HTMLElement, doc: Document): HTMLElement[] {
+  const groups: Node[][] = [[]];
+  let brRun = 0;
+
+  Array.from(pEl.childNodes).forEach((child) => {
+    const isBr =
+      child.nodeType === Node.ELEMENT_NODE && (child as HTMLElement).tagName.toLowerCase() === 'br';
+    if (isBr) {
+      brRun += 1;
+      if (brRun >= 2) {
+        if (groups[groups.length - 1].length > 0) {
+          groups.push([]);
+        }
+        return;
+      }
+      groups[groups.length - 1].push(child);
+      return;
+    }
+    if (child.nodeType === Node.TEXT_NODE && !(child.textContent || '').trim() && brRun > 0) {
+      return;
+    }
+    brRun = 0;
+    groups[groups.length - 1].push(child);
+  });
+
+  const align = pEl.style?.textAlign || '';
+  const paragraphs: HTMLElement[] = [];
+  for (const nodes of groups) {
+    const nextP = doc.createElement('p');
+    if (align) nextP.style.textAlign = align;
+    nodes.forEach((n) => nextP.appendChild(n));
+    trimEdgeBreaks(nextP);
+    if (!isEffectivelyEmptyNode(nextP)) {
+      paragraphs.push(nextP);
+    }
+  }
+  return paragraphs;
+}
+
+function normalizeBlockChildren(root: HTMLElement, doc: Document): Node[] {
+  const out: Node[] = [];
+  let inlineBuffer: Node[] = [];
+
+  const flushInlineBuffer = () => {
+    if (inlineBuffer.length === 0) return;
+    const p = doc.createElement('p');
+    inlineBuffer.forEach((n) => p.appendChild(n));
+    inlineBuffer = [];
+    trimEdgeBreaks(p);
+    if (!isEffectivelyEmptyNode(p)) {
+      out.push(...splitParagraphOnDoubleBreaks(p, doc));
+    }
+  };
+
+  Array.from(root.childNodes).forEach((node) => {
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      if (!isEffectivelyEmptyNode(node)) {
+        inlineBuffer.push(node);
+      }
+      return;
+    }
+    const el = node as HTMLElement;
+    const tag = el.tagName.toLowerCase();
+    const isBlock = ['p', 'h2', 'ul', 'ol', 'blockquote', 'hr'].includes(tag);
+
+    if (!isBlock) {
+      if (tag === 'br') {
+        if (inlineBuffer.length > 0) inlineBuffer.push(el);
+      } else {
+        inlineBuffer.push(el);
+      }
+      return;
+    }
+
+    flushInlineBuffer();
+
+    if (tag === 'p') {
+      // Unwrap nested block elements inside a <p> if Word/Docs pasted nested wrappers
+      const hasNestedBlock = Array.from(el.children).some((c) =>
+        ['p', 'h2', 'ul', 'ol', 'blockquote', 'hr'].includes(c.tagName.toLowerCase())
+      );
+      if (hasNestedBlock) {
+        out.push(...normalizeBlockChildren(el, doc));
+      } else {
+        trimEdgeBreaks(el);
+        if (!isEffectivelyEmptyNode(el)) {
+          out.push(...splitParagraphOnDoubleBreaks(el, doc));
+        }
+      }
+      return;
+    }
+
+    if (tag === 'h2' || tag === 'blockquote') {
+      trimEdgeBreaks(el);
+      if (!isEffectivelyEmptyNode(el)) {
+        // Unwrap unnecessary <p> inside <h2> or <blockquote> to prevent double gaps
+        Array.from(el.querySelectorAll('p')).forEach((innerP) => {
+          const frag = doc.createDocumentFragment();
+          while (innerP.firstChild) frag.appendChild(innerP.firstChild);
+          if (innerP.nextSibling) frag.appendChild(doc.createElement('br'));
+          innerP.replaceWith(frag);
+        });
+        trimEdgeBreaks(el);
+        if (!isEffectivelyEmptyNode(el)) {
+          out.push(el);
+        }
+      }
+      return;
+    }
+
+    if (tag === 'ul' || tag === 'ol') {
+      Array.from(el.children).forEach((child) => {
+        if (child.tagName.toLowerCase() !== 'li') {
+          child.remove();
+          return;
+        }
+        const li = child as HTMLElement;
+        Array.from(li.querySelectorAll('p')).forEach((innerP) => {
+          const frag = doc.createDocumentFragment();
+          while (innerP.firstChild) frag.appendChild(innerP.firstChild);
+          innerP.replaceWith(frag);
+        });
+        trimEdgeBreaks(li);
+        if (isEffectivelyEmptyNode(li)) {
+          li.remove();
+        }
+      });
+      if (el.children.length > 0) {
+        out.push(el);
+      }
+      return;
+    }
+
+    if (tag === 'hr') {
+      const prev = out[out.length - 1];
+      if (prev && !(prev instanceof HTMLElement && prev.tagName.toLowerCase() === 'hr')) {
+        out.push(el);
+      }
+    }
+  });
+
+  flushInlineBuffer();
+
+  while (out.length > 0) {
+    const last = out[out.length - 1];
+    if (last instanceof HTMLElement && last.tagName.toLowerCase() === 'hr') {
+      out.pop();
+    } else {
+      break;
+    }
+  }
+
+  return out;
+}
+
 export function sanitizePastedHtml(rawHtml: string): string {
   if (typeof DOMParser === 'undefined') {
     return escapeHtml(rawHtml);
@@ -219,7 +428,16 @@ export function sanitizePastedHtml(rawHtml: string): string {
   const outDoc = document.implementation.createHTMLDocument('');
   const cleanNodes = sanitizeChildNodes(parsed.body, outDoc);
   cleanNodes.forEach((n) => outDoc.body.appendChild(n));
-  return outDoc.body.innerHTML;
+
+  const normalizedDoc = document.implementation.createHTMLDocument('');
+  const normalizedBlocks = normalizeBlockChildren(outDoc.body, normalizedDoc);
+  normalizedBlocks.forEach((n) => normalizedDoc.body.appendChild(n));
+  return normalizedDoc.body.innerHTML;
+}
+
+export function normalizeArticleHtml(rawContent: string): string {
+  const html = markdownBlocksToHtml(rawContent);
+  return sanitizePastedHtml(html);
 }
 
 export function plainTextToHtml(plainText: string): string {

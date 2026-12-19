@@ -274,11 +274,11 @@ export function ArticlesLibraryPage({
               <span>{currentArticle.readTime}</span>
             </div>
 
-            <h1 className="font-serif font-semibold text-[clamp(2.4rem,4.6vw,4rem)] leading-[1.06] text-[#163B59] text-balance">
+            <h1 className="font-article font-medium text-[clamp(2.25rem,4.4vw,3.75rem)] leading-[1.1] text-[#163B59] text-balance">
               {currentArticle.title}
             </h1>
 
-            <p className="font-serif italic text-lg sm:text-xl text-[#2E4D66] leading-relaxed max-w-3xl">
+            <p className="font-article text-[17.5px] sm:text-[18.5px] text-[#1A2E3D] leading-[1.54] max-w-3xl mt-3">
               {currentArticle.excerpt}
             </p>
 
@@ -331,8 +331,8 @@ export function ArticlesLibraryPage({
           </p>
         </div>
 
-        {/* Clean 65-75ch Long-Form Reading Column */}
-        <div className="max-w-2xl mx-auto px-6">
+        {/* Clean Standardized Long-Form Reading Column */}
+        <div className="max-w-3xl mx-auto px-6">
           <RichArticleContent content={currentArticle.content} />
         </div>
 
@@ -941,7 +941,7 @@ export function ArticlesLibraryPage({
                               {article.title}
                             </button>
                           </h2>
-                          <p className="text-xs sm:text-sm text-[#45637A] line-clamp-3 leading-relaxed">
+                          <p className="font-article text-[15.5px] text-[#1A2E3D] line-clamp-3 leading-[1.5]">
                             {article.excerpt}
                           </p>
                         </div>
