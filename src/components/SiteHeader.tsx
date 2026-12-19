@@ -28,7 +28,7 @@ export function SiteHeader({ currentRoute, onNavigate }: SiteHeaderProps) {
   return (
     <>
       {/* Scenic Starry Milky Way & Glowing Lighthouse Header Masthead */}
-      <header className="relative w-full bg-[#162738] text-white overflow-hidden border-b border-[#B69A62]/45">
+      <header className="relative w-full bg-[#071529] text-white overflow-hidden border-b border-[#B69A62]/45">
         {/* Subtle gilded brass top hairline */}
         <div className="relative z-20 h-[2px] w-full lk-brass-hairline" aria-hidden="true" />
 

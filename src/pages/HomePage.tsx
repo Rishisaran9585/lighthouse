@@ -14,7 +14,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
     usePlatform();
 
   // Floating Hero Finder State
-  const [finderMode, setFinderMode] = useState<'articles' | 'daily-word'>('articles');
+  const [finderMode, setFinderMode] = useState<'articles' | 'daily-word'>('daily-word');
   const [finderCategory, setFinderCategory] = useState<string>('all');
 
   // Featured Essay Carousel
@@ -72,32 +72,30 @@ export function HomePage({ onNavigate }: HomePageProps) {
     }
   };
 
-  const philosophyPillars: { index: string; title: string; meaning: string; route: AppRoute; param?: string }[] = [
+  const archiveCards: { index: string; title: string; meaning: string; route: AppRoute; param?: string }[] = [
     {
       index: 'I',
-      title: 'The Lighthouse',
-      meaning: 'Light in darkness — the Word of God pointing seekers steadily toward truth and salvation.',
+      title: 'Articles & Essays',
+      meaning: 'Reflections, teachings, and stories exploring Scripture, faith, healing, and daily life.',
       route: 'articles',
     },
     {
       index: 'II',
-      title: 'The Desert',
-      meaning: 'The human journey — arid seasons of uncertainty, honest struggle, and spiritual searching.',
-      route: 'category',
-      param: 'healing',
+      title: 'Bible Study',
+      meaning: 'Guided Old and New Testament book studies with context and reflection questions.',
+      route: 'bible-study',
     },
     {
       index: 'III',
-      title: 'Sea & Open Sky',
-      meaning: 'Openness & hope — vast possibilities, spiritual renewal, and horizons widened by grace.',
-      route: 'daily-verse',
+      title: 'Prayers',
+      meaning: 'Written Christian prayers anchored in Scripture for guidance, healing, and peace.',
+      route: 'prayers',
     },
     {
       index: 'IV',
-      title: 'Greek Pillars',
-      meaning: 'Scholarship & dialogue — thoughtful study, biblical reasoning, and respectful debate.',
-      route: 'category',
-      param: 'questions',
+      title: 'Gallery',
+      meaning: 'Photography and visual reflections paired with titles from across our community.',
+      route: 'gallery',
     },
   ];
 
@@ -127,17 +125,6 @@ export function HomePage({ onNavigate }: HomePageProps) {
           <div className="flex border-b border-[#EDE4D3] px-6 sm:px-8 pt-3.5 gap-8 text-xs font-semibold tracking-wide">
             <button
               type="button"
-              onClick={() => setFinderMode('articles')}
-              className={`pb-3 border-b-2 transition-colors ${
-                finderMode === 'articles'
-                  ? 'border-[#163B59] text-[#163B59]'
-                  : 'border-transparent text-[#5E778B] hover:text-[#163B59]'
-              }`}
-            >
-              Explore Archive
-            </button>
-            <button
-              type="button"
               onClick={() => setFinderMode('daily-word')}
               className={`pb-3 border-b-2 transition-colors ${
                 finderMode === 'daily-word'
@@ -146,6 +133,17 @@ export function HomePage({ onNavigate }: HomePageProps) {
               }`}
             >
               Today’s Scripture
+            </button>
+            <button
+              type="button"
+              onClick={() => setFinderMode('articles')}
+              className={`pb-3 border-b-2 transition-colors ${
+                finderMode === 'articles'
+                  ? 'border-[#163B59] text-[#163B59]'
+                  : 'border-transparent text-[#5E778B] hover:text-[#163B59]'
+              }`}
+            >
+              Explore Archive
             </button>
           </div>
 
@@ -233,7 +231,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
             <div className="space-y-2.5">
               <p className="font-engraved text-[11px] uppercase tracking-[0.22em] text-[#7A6238] font-semibold flex items-center gap-2.5">
                 <span className="inline-block w-7 h-px bg-[#B69A62]" aria-hidden="true" />
-                <span>The Visual &amp; Spiritual Vision</span>
+                <span>Explore the Archive</span>
               </p>
               <h2 className="font-serif font-semibold text-4xl sm:text-5xl leading-[1.08] text-[#163B59] text-balance">
                 A Beacon Between Desert and{' '}
@@ -244,27 +242,26 @@ export function HomePage({ onNavigate }: HomePageProps) {
             <p className="text-sm sm:text-base text-[#2E4D66] leading-relaxed">
               Every reflection published on{' '}
               <BrandWordmark className="text-xl text-[#163B59] px-0.5" />{' '}
-              stands where quiet contemplation meets honest intellectual inquiry. Four enduring symbols
-              anchor our dialogue around Scripture:
+              stands where quiet contemplation meets honest inquiry. Explore our core collections below:
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2">
-              {philosophyPillars.map((pillar) => (
+              {archiveCards.map((card) => (
                 <button
-                  key={pillar.index}
+                  key={card.index}
                   type="button"
-                  onClick={() => onNavigate(pillar.route, pillar.param)}
+                  onClick={() => onNavigate(card.route, card.param)}
                   className="group text-left lk-vintage-card rounded-2xl p-5 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#EDE4D3]">
                     <p className="font-engraved text-xs font-semibold tracking-[0.18em] text-[#7A6238]">
-                      {pillar.index}. {pillar.title}
+                      {card.index}. {card.title}
                     </p>
                     <span className="w-7 h-7 rounded-full border border-[#DFD2BA] flex items-center justify-center text-[#163B59] group-hover:bg-[#163B59] group-hover:text-white group-hover:border-[#163B59] transition-colors">
                       <ArrowRight className="w-3.5 h-3.5" />
                     </span>
                   </div>
-                  <p className="text-xs text-[#2E4D66] leading-relaxed">{pillar.meaning}</p>
+                  <p className="text-xs text-[#2E4D66] leading-relaxed">{card.meaning}</p>
                 </button>
               ))}
             </div>
@@ -528,64 +525,6 @@ export function HomePage({ onNavigate }: HomePageProps) {
           )}
         </div>
       </section>
-
-      {/* 5. FULL-BLEED DEEP OCEAN BLUE SPLIT SHOWCASE (Daily Word & Scholarly Study) */}
-      {todayVerse && (
-        <section className="w-full bg-[#163B59] text-white border-b border-[#B69A62]/45">
-          <div className="w-full grid grid-cols-1 lg:grid-cols-12 items-stretch">
-            <div className="lg:col-span-5 min-h-[360px] lg:min-h-[540px] bg-[#0F2B42] relative">
-              <img
-                src={PHOTOS.wisdom}
-                alt="Open Bible resting on limestone beside a fluted Greek pillar facing the blue sea"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
-              <div className="pointer-events-none absolute inset-4 rounded-2xl border border-[#D8C19B]/35" aria-hidden="true" />
-            </div>
-
-            <div className="lg:col-span-7 flex flex-col justify-center px-8 sm:px-14 lg:px-16 xl:px-24 py-16 space-y-6">
-              <p className="font-engraved text-[11px] uppercase tracking-[0.22em] text-[#D8C19B] font-semibold flex items-center gap-2.5">
-                <span className="inline-block w-7 h-px bg-[#B69A62]" aria-hidden="true" />
-                <span>Daily Word · {todayVerse.reference}</span>
-              </p>
-              <h2 className="font-serif font-medium text-4xl sm:text-5xl leading-[1.08] text-white">
-                Slow Down,
-                <br />
-                <span className="italic text-[#D8C19B]">Dwell in Scripture</span>
-              </h2>
-              <p className="font-serif italic text-2xl sm:text-3xl text-[#E9E0CE] leading-relaxed max-w-2xl border-y border-[#B69A62]/40 py-6">
-                “{todayVerse.text}”
-              </p>
-              <p className="text-sm sm:text-base text-[#DCE7F0] leading-relaxed max-w-xl font-normal">
-                {todayVerse.reflection}
-              </p>
-              <EngagementStatsStrip
-                targetType="dailyVerse"
-                itemId={todayVerse.id}
-                tone="dark"
-                onCommentClick={() => onNavigate('daily-verse')}
-              />
-              <div className="flex flex-wrap gap-3.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('daily-verse')}
-                  className="px-6 py-3 rounded-full border border-[#D8C19B]/70 text-[#E9E0CE] text-xs font-semibold uppercase tracking-[0.14em] hover:bg-white/10 transition-colors"
-                >
-                  Daily Verse
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('bible-study')}
-                  className="inline-flex items-center gap-2 px-7 py-3 rounded-full bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#E9E0CE] ring-1 ring-inset ring-white/40 transition-colors"
-                >
-                  <span>Open Bible Study</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* 6. HERITAGE COLOPHON QUOTE & WEEKLY DISCOURSE INVITATION */}
       <section className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 py-24 text-center space-y-8">
