@@ -28,6 +28,7 @@ import { OperationType, db, handleFirestoreError } from '../lib/firebase';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { VideoPlayerModal } from '../components/VideoPlayerModal';
 import { EngagementStatsStrip, ItemCommentsSection } from '../components/EngagementBar';
+import { WhyWereHereSection } from '../components/WhyWereHereSection';
 import { getInstantThumbnailFromVideoUrl } from '../lib/videoUtils';
 
 interface ResourceProps {
@@ -165,22 +166,7 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
         </section>
 
         <div className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 pt-16 space-y-14">
-          <section className="max-w-4xl space-y-4">
-            <p className="font-engraved text-[11px] uppercase tracking-[0.22em] text-[#7A6238] font-semibold flex items-center gap-2.5">
-              <span className="inline-block w-6 h-px bg-[#B69A62]" aria-hidden="true" />
-              <span>Why We’re Here</span>
-            </p>
-            <h2 className="font-serif font-semibold text-3xl sm:text-4xl text-[#163B59]">
-              The Journey Toward Truth
-            </h2>
-            <p className="text-[#2E4D66] leading-relaxed text-base">
-              Inspired by John Bunyan’s <em>The Pilgrim’s Progress</em>,{' '}
-              <BrandWordmark className="text-xl text-[#163B59]" /> explores the spiritual
-              journey from darkness toward light. Like a lighthouse standing firm on arid coastal ground between
-              searching desert earth and the open blue sea—framed by classical pillars of learning and inquiry—we
-              believe Scripture invites every traveler to reflect, question, learn, and discover the living wisdom of Christ.
-            </p>
-          </section>
+          <WhyWereHereSection variant="about" />
 
           <section className="lk-limestone-panel rounded-2xl p-8 sm:p-10 space-y-6">
             <div className="flex items-center justify-between border-b border-[#B69A62]/45 pb-4">

@@ -4,6 +4,7 @@ import { AppRoute, PHOTOS } from '../data/lighthouseData';
 import { usePlatform } from '../context/PlatformContext';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { EngagementStatsStrip } from '../components/EngagementBar';
+import { WhyWereHereSection } from '../components/WhyWereHereSection';
 
 interface HomePageProps {
   onNavigate: (route: AppRoute, param?: string) => void;
@@ -111,75 +112,19 @@ export function HomePage({ onNavigate }: HomePageProps) {
 
   return (
     <div className="w-full bg-[#FBF9F4] text-[#163B59] lk-aura-surface">
-      {/* 1. FULL-BLEED MASTER HERO — Lighthouse in Desert Earth, Sea, Open Sky & Greek Pillars */}
-      <section className="relative w-full bg-[#163B59] text-white overflow-hidden">
-        <div className="relative w-full min-h-[540px] sm:min-h-[600px] lg:min-h-[680px] flex items-center">
-          {/* Full-bleed Master Landscape Photograph */}
-          <img
-            src={PHOTOS.heroLighthouse}
-            alt="Classical limestone lighthouse in dry desert earth beside weathered Greek pillars overlooking the deep blue sea and open sky"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover object-center"
-          />
-
-          {/* Measured Left-to-Right Editorial Scrim + Warm Sunset Vignette */}
-          <div
-            className="absolute inset-0 bg-gradient-to-r from-[#0E283E]/95 via-[#163B59]/75 to-[#163B59]/20"
-            aria-hidden="true"
-          />
-          <div
-            className="pointer-events-none absolute inset-3 sm:inset-6 border border-[#D8C19B]/25 rounded-2xl"
-            aria-hidden="true"
-          />
-
-          <div className="relative z-10 w-full px-5 sm:px-10 lg:px-14 xl:px-20 py-16 sm:py-20 lg:py-24">
-            <div className="max-w-3xl space-y-5 sm:space-y-6">
-              <div className="flex flex-wrap items-center gap-3 text-xs text-[#E9E0CE]">
-                <span className="inline-block w-8 h-px bg-[#D8C19B]" aria-hidden="true" />
-                <span className="text-2xl sm:text-[28px] leading-none text-white">
-                  <BrandWordmark />
-                </span>
-                <span className="text-[#B69A62]" aria-hidden="true">◆</span>
-                <span className="font-engraved uppercase tracking-[0.22em] text-[11px] text-[#D8C19B]">
-                  Christian Editorial Archive
-                </span>
-              </div>
-
-              <h1 className="font-serif font-medium text-[clamp(2.35rem,5.2vw,4.75rem)] leading-[1.04] tracking-[-0.015em] text-white text-balance drop-shadow-[0_2px_18px_rgba(12,35,54,0.35)]">
-                Where the Word Sparks{' '}
-                <span className="italic text-[#D8C19B]">Dialogue</span>
-              </h1>
-
-              <p className="text-sm sm:text-base lg:text-lg text-[#F4EFE5] leading-relaxed font-normal max-w-xl">
-                A journey of faith, wisdom, reflection and spiritual discovery. Explore the Word of God,
-                discover deeper meanings in Scripture, and find light for your journey through life.
-              </p>
-
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3.5 sm:gap-4 pt-2">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('articles')}
-                  className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-full bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#E9E0CE] ring-1 ring-inset ring-white/40 border border-[#B69A62]/70 transition-all duration-200 whitespace-nowrap shadow-[0_10px_26px_rgba(12,35,54,0.3)]"
-                >
-                  <span>Explore Articles</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('about')}
-                  className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full border border-[#E9E0CE]/65 bg-[#163B59]/55 backdrop-blur-sm text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-white/15 hover:border-[#D8C19B] transition-colors duration-200 whitespace-nowrap"
-                >
-                  <span>Discover Our Mission</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {/* 1. FULL-BLEED MASTER HERO — Clean Unobstructed Photograph */}
+      <section className="relative w-full bg-[#163B59] overflow-hidden border-b border-[#B69A62]/45">
+        <img
+          src={PHOTOS.heroLighthouse}
+          alt="Classical limestone lighthouse in dry desert earth beside weathered Greek pillars overlooking the deep blue sea and open sky"
+          referrerPolicy="no-referrer"
+          className="w-full h-auto max-h-[82vh] object-cover object-center block"
+        />
       </section>
 
-      {/* Full-View Overlapping Vintage Brass-Framed Discovery Dock */}
-      <div className="relative z-20 w-full px-6 sm:px-10 lg:px-14 xl:px-20 -mt-10 mb-12">
-        <div className="w-full lk-folio-panel backdrop-blur-md rounded-2xl shadow-[0_22px_54px_rgba(22,59,89,0.13)]">
+      {/* Full-View Vintage Brass-Framed Discovery Dock */}
+      <div className="relative z-20 w-full px-6 sm:px-10 lg:px-14 xl:px-20 py-8 sm:py-10">
+        <div className="w-full lk-folio-panel backdrop-blur-md rounded-2xl shadow-[0_18px_46px_rgba(22,59,89,0.10)]">
           <div className="flex border-b border-[#EDE4D3] px-6 sm:px-8 pt-3.5 gap-8 text-xs font-semibold tracking-wide">
             <button
               type="button"
@@ -281,6 +226,9 @@ export function HomePage({ onNavigate }: HomePageProps) {
           </form>
         </div>
       </div>
+
+      {/* WHY WE'RE HERE — Exact Editorial Feature */}
+      <WhyWereHereSection variant="home" />
 
       {/* 2. CENTRAL PHILOSOPHY — Desert, Lighthouse, Sea & Sky, Greek Pillars */}
       <section className="w-full bg-[#E9E0CE]/65 lk-vintage-grain border-y border-[#B69A62]/45 py-20">

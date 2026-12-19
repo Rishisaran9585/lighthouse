@@ -1071,20 +1071,11 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
               <span className="font-serif italic text-base sm:text-lg text-[#D8C19B]">Studio</span>
             </span>
             <span className="hidden md:inline font-engraved text-[10px] uppercase tracking-[0.16em] text-[#A8C6DA] whitespace-nowrap">
-              {isFirebaseAdmin ? 'Firestore Connected' : 'Local Admin Session'}
+              {isFirebaseAdmin ? 'Firestore Connected' : 'Admin Studio'}
             </span>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            {!isFirebaseAdmin && (
-              <button
-                type="button"
-                onClick={handleGoogleOwnerLogin}
-                className="hidden sm:inline-flex px-3.5 lg:px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[10px] uppercase tracking-[0.14em] font-medium whitespace-nowrap"
-              >
-                Connect Owner Firestore
-              </button>
-            )}
             <button
               type="button"
               onClick={() => onNavigate('home')}
@@ -1151,24 +1142,6 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
 
         {/* Main CMS Content */}
         <main className="lg:col-span-9 space-y-6">
-          {!isFirebaseAdmin && (
-            <div className="rounded-2xl border border-[#B69A62]/65 bg-[#E9E0CE]/55 px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-0.5 text-xs text-[#163B59]">
-                <p className="font-semibold">Passcode Session Active</p>
-                <p className="text-[#45637A]">
-                  Edits and deletions persist across refreshes here. Connect Owner Firestore to sync permanently to your Firebase database.
-                </p>
-                {authError && <p className="text-red-700 font-medium pt-1">{authError}</p>}
-              </div>
-              <button
-                type="button"
-                onClick={handleGoogleOwnerLogin}
-                className="shrink-0 px-4 py-2 rounded-full bg-[#163B59] text-white text-[10px] uppercase tracking-[0.14em] font-semibold hover:bg-[#1E4D73]"
-              >
-                Connect Owner Firestore
-              </button>
-            </div>
-          )}
 
           {/* OVERVIEW */}
           {activeTab === 'dashboard' && (
@@ -1195,15 +1168,17 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                     <VideoIcon className="w-3.5 h-3.5" />
                     <span>Add Video Link</span>
                   </button>
-                  <button
-                    type="button"
-                    disabled={seeding || !isFirebaseAdmin}
-                    onClick={handleSyncSeed}
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full border border-[#D8C19B] bg-white text-xs font-medium disabled:opacity-45"
-                  >
-                    {seeding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Database className="w-3.5 h-3.5" />}
-                    <span>{seeding ? 'Syncing...' : firestoreSeeded ? 'Re-sync Archive' : 'Seed Archive to Firestore'}</span>
-                  </button>
+                  {isFirebaseAdmin && (
+                    <button
+                      type="button"
+                      disabled={seeding}
+                      onClick={handleSyncSeed}
+                      className="cursor-pointer inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full border border-[#D8C19B] bg-white text-xs font-medium disabled:opacity-45"
+                    >
+                      {seeding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Database className="w-3.5 h-3.5" />}
+                      <span>{seeding ? 'Syncing...' : firestoreSeeded ? 'Re-sync Archive' : 'Seed Archive to Firestore'}</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -2618,7 +2593,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
               <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-4">
                 <h2 className="font-serif font-normal text-2xl">Contact Messages ({contactMessages.length})</h2>
                 {contactMessages.length === 0 ? (
-                  <p className="text-xs text-[#7A6238]">Connect Owner Google account to view inbox submissions.</p>
+                  <p className="text-xs text-[#7A6238]">No contact messages yet.</p>
                 ) : (
                   <div className="space-y-3">
                     {contactMessages.map((msg) => (

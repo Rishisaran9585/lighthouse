@@ -149,6 +149,7 @@ export interface SiteSettingsRecord {
 }
 
 export const PHOTOS = {
+  headerLighthouseSky: '/src/assets/images/header_lighthouse_sky_1797664859031.jpg',
   heroLighthouse: '/src/assets/images/lighthouse_desert_sea_1797574248389.jpg',
   aboutSunrise: '/src/assets/images/pillars_sea_horizon_1797574248689.jpg',
   inspirational: '/src/assets/images/desert_dawn_coast_1797574248182.jpg',
