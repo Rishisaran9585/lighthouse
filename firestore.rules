@@ -323,7 +323,7 @@ service cloud.firestore {
       allow create: if isValidId(commentId)
         && isValidComment(incoming())
         && (incoming().authorUid == 'guest' || (isSignedIn() && incoming().authorUid == request.auth.uid))
-        && (incoming().status == 'pending' || isAdmin());
+        && (incoming().status == 'approved' || isAdmin());
       allow update: if isValidId(commentId) && isAdmin() && isValidComment(incoming());
       allow delete: if isValidId(commentId) && isAdmin();
     }

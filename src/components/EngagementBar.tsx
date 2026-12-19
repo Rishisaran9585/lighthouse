@@ -205,7 +205,7 @@ export function ItemCommentsSection({
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className={`text-[11px] ${isDark ? 'text-[#A8C6DA]' : 'text-[#5E778B]'}`}>
-            Approved reflections are visible to all readers.
+            Your comment appears immediately below.
           </span>
           <button
             type="submit"
@@ -227,7 +227,7 @@ export function ItemCommentsSection({
 
         {status === 'sent' && (
           <p className={`text-xs font-medium ${isDark ? 'text-[#D8C19B]' : 'text-[#163B59]'}`}>
-            Thank you — your comment has been posted.
+            Thank you — your comment is now live.
           </p>
         )}
         {status === 'error' && (
@@ -249,15 +249,8 @@ export function ItemCommentsSection({
               }`}
             >
               <div className={`text-xs flex flex-wrap items-center justify-between gap-2 ${isDark ? 'text-[#A8C6DA]' : 'text-[#5E778B]'}`}>
-                <span className="flex items-center gap-2">
-                  <span className={`font-semibold ${isDark ? 'text-white' : 'text-[#163B59]'}`}>
-                    {c.authorName}
-                  </span>
-                  {c.status === 'pending' && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#E9E0CE] text-[#7A6238] text-[10px] font-medium">
-                      Awaiting review
-                    </span>
-                  )}
+                <span className={`font-semibold ${isDark ? 'text-white' : 'text-[#163B59]'}`}>
+                  {c.authorName}
                 </span>
                 <span className="tabular-nums">{c.createdAt.slice(0, 10)}</span>
               </div>

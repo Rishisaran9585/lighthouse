@@ -274,6 +274,10 @@ function renderSafeNode(node: Node, key: React.Key): React.ReactNode {
       ? { textAlign }
       : undefined;
 
+  const isBlankBlock = !(el.textContent || '')
+    .replace(/[\u00A0\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD\s]+/g, '')
+    .trim();
+
   switch (tag) {
     case 'h1':
     case 'h2':
@@ -281,6 +285,7 @@ function renderSafeNode(node: Node, key: React.Key): React.ReactNode {
     case 'h4':
     case 'h5':
     case 'h6':
+      if (isBlankBlock) return null;
       return (
         <h2 key={key} style={alignStyle}>
           {children}
@@ -288,22 +293,27 @@ function renderSafeNode(node: Node, key: React.Key): React.ReactNode {
       );
     case 'p':
     case 'div':
+      if (isBlankBlock) return null;
       return (
         <p key={key} style={alignStyle}>
           {children}
         </p>
       );
     case 'ul':
+      if (isBlankBlock) return null;
       return <ul key={key}>{children}</ul>;
     case 'ol':
+      if (isBlankBlock) return null;
       return <ol key={key}>{children}</ol>;
     case 'li':
+      if (isBlankBlock) return null;
       return (
         <li key={key} style={alignStyle}>
           {children}
         </li>
       );
     case 'blockquote':
+      if (isBlankBlock) return null;
       return (
         <blockquote key={key} style={alignStyle}>
           {children}
@@ -338,19 +348,8 @@ function renderSafeNode(node: Node, key: React.Key): React.ReactNode {
       }
       return <span key={key}>{children}</span>;
     }
-    case 'span': {
-      const spanStyle: React.CSSProperties = {};
-      if (el.style?.fontWeight === 'bold' || Number(el.style?.fontWeight) >= 600) {
-        spanStyle.fontWeight = 600;
-      }
-      if (el.style?.fontStyle === 'italic') spanStyle.fontStyle = 'italic';
-      if (el.style?.textDecoration?.includes('underline')) spanStyle.textDecoration = 'underline';
-      return (
-        <span key={key} style={spanStyle}>
-          {children}
-        </span>
-      );
-    }
+    case 'span':
+      return <React.Fragment key={key}>{children}</React.Fragment>;
     default:
       return <React.Fragment key={key}>{children}</React.Fragment>;
   }

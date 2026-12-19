@@ -1,5 +1,5 @@
 export function isRichHtmlContent(content: string): boolean {
-  return /<(p|h[1-6]|div|ul|ol|li|blockquote|strong|b|em|i|u|br|hr|span)\b/i.test(content);
+  return /<(p|h[1-6]|div|ul|ol|li|blockquote|strong|b|em|i|u|br|hr|span|font|section|article|a)\b/i.test(content);
 }
 
 function escapeHtml(text: string): string {
@@ -10,8 +10,17 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+const INVISIBLE_CHARS_RE = /[\u00A0\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/g;
+
+function isBlankText(text: string | null | undefined): boolean {
+  return !(text || '').replace(INVISIBLE_CHARS_RE, ' ').trim();
+}
+
 function normalizeInlineText(text: string): string {
-  return text.replace(/\u00A0/g, ' ').replace(/[ \t]+/g, ' ');
+  return text
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/g, '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/[ \t]+/g, ' ');
 }
 
 export function markdownBlocksToHtml(content: string): string {
@@ -25,11 +34,8 @@ export function markdownBlocksToHtml(content: string): string {
     .map((block) => {
       const clean = block.trim();
       if (!clean) return '';
-      if (clean.startsWith('## ')) {
-        return `<h2>${escapeHtml(clean.replace(/^##\s+/, ''))}</h2>`;
-      }
-      if (clean.startsWith('### ')) {
-        return `<h3>${escapeHtml(clean.replace(/^###\s+/, ''))}</h3>`;
+      if (/^#{1,6}\s+/.test(clean)) {
+        return `<h2>${escapeHtml(clean.replace(/^#{1,6}\s+/, ''))}</h2>`;
       }
       const lines = clean.split('\n').map((l) => escapeHtml(l));
       return `<p>${lines.join('<br>')}</p>`;
@@ -186,20 +192,10 @@ function sanitizeChildNodes(parent: Node, doc: Document): Node[] {
       cleanEl.style.textAlign = align;
     }
 
+    // Always unwrap span wrappers so zero pasted font, weight, italic, or color styles survive
     if (cleanTag === 'span') {
-      const fw = el.style?.fontWeight?.toLowerCase() || '';
-      const fs = el.style?.fontStyle?.toLowerCase() || '';
-      const td = el.style?.textDecoration?.toLowerCase() || el.style?.textDecorationLine?.toLowerCase() || '';
-      const isBold = fw === 'bold' || Number(fw) >= 600;
-      const isItalic = fs === 'italic';
-      const isUnderline = td.includes('underline');
-      if (!isBold && !isItalic && !isUnderline) {
-        sanitizeChildNodes(el, doc).forEach((n) => result.push(n));
-        return;
-      }
-      if (isBold) cleanEl.style.fontWeight = 'bold';
-      if (isItalic) cleanEl.style.fontStyle = 'italic';
-      if (isUnderline) cleanEl.style.textDecoration = 'underline';
+      sanitizeChildNodes(el, doc).forEach((n) => result.push(n));
+      return;
     }
 
     if (cleanTag !== 'br' && cleanTag !== 'hr') {
@@ -213,13 +209,17 @@ function sanitizeChildNodes(parent: Node, doc: Document): Node[] {
   const grouped: Node[] = [];
   let activeUl: HTMLUListElement | null = null;
   for (const node of result) {
-    if (node instanceof HTMLElement && node.getAttribute('data-word-li') === 'ul') {
-      node.removeAttribute('data-word-li');
+    if (
+      node.nodeType === Node.ELEMENT_NODE &&
+      (node as HTMLElement).getAttribute('data-word-li') === 'ul'
+    ) {
+      const liEl = node as HTMLElement;
+      liEl.removeAttribute('data-word-li');
       if (!activeUl) {
         activeUl = doc.createElement('ul');
         grouped.push(activeUl);
       }
-      activeUl.appendChild(node);
+      activeUl.appendChild(liEl);
     } else {
       activeUl = null;
       grouped.push(node);
@@ -230,7 +230,7 @@ function sanitizeChildNodes(parent: Node, doc: Document): Node[] {
 
 function isEffectivelyEmptyNode(node: Node): boolean {
   if (node.nodeType === Node.TEXT_NODE) {
-    return !(node.textContent || '').replace(/\u00A0/g, ' ').trim();
+    return isBlankText(node.textContent);
   }
   if (node.nodeType !== Node.ELEMENT_NODE) return true;
   const el = node as HTMLElement;
@@ -243,10 +243,7 @@ function isEffectivelyEmptyNode(node: Node): boolean {
 function trimEdgeBreaks(el: HTMLElement): void {
   while (el.firstChild) {
     const first = el.firstChild;
-    if (
-      (first.nodeType === Node.ELEMENT_NODE && (first as HTMLElement).tagName.toLowerCase() === 'br') ||
-      (first.nodeType === Node.TEXT_NODE && !(first.textContent || '').trim())
-    ) {
+    if (isEffectivelyEmptyNode(first)) {
       el.removeChild(first);
     } else {
       break;
@@ -254,10 +251,7 @@ function trimEdgeBreaks(el: HTMLElement): void {
   }
   while (el.lastChild) {
     const last = el.lastChild;
-    if (
-      (last.nodeType === Node.ELEMENT_NODE && (last as HTMLElement).tagName.toLowerCase() === 'br') ||
-      (last.nodeType === Node.TEXT_NODE && !(last.textContent || '').trim())
-    ) {
+    if (isEffectivelyEmptyNode(last)) {
       el.removeChild(last);
     } else {
       break;
@@ -283,7 +277,7 @@ function splitParagraphOnDoubleBreaks(pEl: HTMLElement, doc: Document): HTMLElem
       groups[groups.length - 1].push(child);
       return;
     }
-    if (child.nodeType === Node.TEXT_NODE && !(child.textContent || '').trim() && brRun > 0) {
+    if (child.nodeType === Node.TEXT_NODE && isBlankText(child.textContent) && brRun > 0) {
       return;
     }
     brRun = 0;
@@ -351,7 +345,23 @@ function normalizeBlockChildren(root: HTMLElement, doc: Document): Node[] {
       } else {
         trimEdgeBreaks(el);
         if (!isEffectivelyEmptyNode(el)) {
-          out.push(...splitParagraphOnDoubleBreaks(el, doc));
+          const splitParas = splitParagraphOnDoubleBreaks(el, doc);
+          for (const para of splitParas) {
+            // If a single formatting wrapper (e.g. <em>, <i>, <strong>, <b>) wraps the entire paragraph, unwrap it
+            while (
+              para.childNodes.length === 1 &&
+              para.firstChild?.nodeType === Node.ELEMENT_NODE &&
+              ['em', 'i', 'strong', 'b', 'u', 's', 'span'].includes(
+                (para.firstChild as HTMLElement).tagName.toLowerCase()
+              )
+            ) {
+              const wrapper = para.firstChild as HTMLElement;
+              const frag = doc.createDocumentFragment();
+              while (wrapper.firstChild) frag.appendChild(wrapper.firstChild);
+              wrapper.replaceWith(frag);
+            }
+            out.push(para);
+          }
         }
       }
       return;
@@ -367,6 +377,14 @@ function normalizeBlockChildren(root: HTMLElement, doc: Document): Node[] {
           if (innerP.nextSibling) frag.appendChild(doc.createElement('br'));
           innerP.replaceWith(frag);
         });
+        if (tag === 'h2') {
+          // Ensure every section heading renders in the exact same weight, color, and upright style
+          Array.from(el.querySelectorAll('strong, b, em, i, u, s, span')).forEach((fmt) => {
+            const frag = doc.createDocumentFragment();
+            while (fmt.firstChild) frag.appendChild(fmt.firstChild);
+            fmt.replaceWith(frag);
+          });
+        }
         trimEdgeBreaks(el);
         if (!isEffectivelyEmptyNode(el)) {
           out.push(el);
@@ -400,7 +418,13 @@ function normalizeBlockChildren(root: HTMLElement, doc: Document): Node[] {
 
     if (tag === 'hr') {
       const prev = out[out.length - 1];
-      if (prev && !(prev instanceof HTMLElement && prev.tagName.toLowerCase() === 'hr')) {
+      if (
+        prev &&
+        !(
+          prev.nodeType === Node.ELEMENT_NODE &&
+          (prev as HTMLElement).tagName.toLowerCase() === 'hr'
+        )
+      ) {
         out.push(el);
       }
     }
@@ -410,7 +434,10 @@ function normalizeBlockChildren(root: HTMLElement, doc: Document): Node[] {
 
   while (out.length > 0) {
     const last = out[out.length - 1];
-    if (last instanceof HTMLElement && last.tagName.toLowerCase() === 'hr') {
+    if (
+      last.nodeType === Node.ELEMENT_NODE &&
+      (last as HTMLElement).tagName.toLowerCase() === 'hr'
+    ) {
       out.pop();
     } else {
       break;

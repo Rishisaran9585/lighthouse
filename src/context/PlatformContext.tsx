@@ -1045,7 +1045,6 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   ) => {
     const cleanTargetId = articleId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
     const id = `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const nextStatus: 'approved' | 'pending' = isFirebaseAdmin ? 'approved' : 'pending';
     const payload: CommentRecord = {
       id,
       articleId: cleanTargetId,
@@ -1053,7 +1052,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       authorUid: user?.uid || 'guest',
       authorName: authorName.trim().slice(0, 100) || 'Reader',
       body: body.trim().slice(0, 2000),
-      status: nextStatus,
+      status: 'approved',
       createdAt: new Date().toISOString(),
     };
     try {
@@ -1066,19 +1065,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         status: payload.status,
         createdAt: payload.createdAt,
       });
-      if (isFirebaseAdmin) {
-        setComments((prev) => [payload, ...prev]);
-      } else {
-        setLocalPendingComments((prev) => {
-          const next = [payload, ...prev].slice(0, 50);
-          try {
-            localStorage.setItem(LOCAL_PENDING_COMMENTS_KEY, JSON.stringify(next));
-          } catch {
-            // Ignore storage limits
-          }
-          return next;
-        });
-      }
+      setComments((prev) => [payload, ...prev]);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `comments/${id}`);
     }

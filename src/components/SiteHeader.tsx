@@ -31,16 +31,27 @@ export function SiteHeader({ currentRoute, onNavigate }: SiteHeaderProps) {
         {/* Subtle gilded brass top hairline */}
         <div className="relative z-20 h-[2px] w-full lk-brass-hairline" aria-hidden="true" />
 
-        {/* Full-bleed balanced starry Milky Way & radiating golden light-ray backdrop */}
+        {/* Full-bleed matching starry Milky Way & radiating golden light-ray backdrop */}
         <img
           src={PHOTOS.headerLighthouseSky}
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full object-cover object-[50%_31%] select-none"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover object-[50%_31%] scale-105 blur-[1px] select-none"
         />
+        {/* Full uncropped lighthouse (spire to base) blended seamlessly into the sky */}
+        <div
+          className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+          aria-hidden="true"
+        >
+          <img
+            src={PHOTOS.headerLighthouseSky}
+            alt=""
+            className="h-full w-auto max-w-none [mask-image:linear-gradient(to_right,transparent_0%,black_22%,black_78%,transparent_100%)] select-none"
+          />
+        </div>
         {/* Subtle edge legibility veil keeping the Milky Way and golden beams vivid */}
         <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B1724]/28 via-transparent to-[#0B1724]/28"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B1724]/25 via-transparent to-[#0B1724]/25"
           aria-hidden="true"
         />
 

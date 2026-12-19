@@ -181,7 +181,7 @@
   font-style: normal;
   font-weight: 400;
   font-size: 17.5px;
-  line-height: 1.54;
+  line-height: 1.5;
   color: #1A2E3D;
   overflow-wrap: break-word;
 }
@@ -192,11 +192,25 @@
   }
 }
 
+.lk-article-body * {
+  font-family: var(--font-article) !important;
+  font-variant-numeric: lining-nums !important;
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+}
+
 .lk-article-body :is(p, div, li, blockquote) {
   font-family: var(--font-article) !important;
   font-variant-numeric: lining-nums;
   font-size: inherit !important;
-  line-height: 1.54 !important;
+  line-height: 1.5 !important;
+  font-style: normal !important;
+  font-weight: 400 !important;
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+  text-transform: none !important;
+  color: #1A2E3D !important;
+  background: transparent !important;
 }
 
 .lk-article-body :is(span, a, em, i, u, s, strong, b) {
@@ -204,39 +218,54 @@
   font-variant-numeric: lining-nums;
   font-size: inherit !important;
   line-height: inherit !important;
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+  text-transform: none !important;
+  background: transparent !important;
 }
 
 .lk-article-body :is(p, div) {
-  margin: 0 0 12px 0 !important;
+  margin: 0 0 10px 0 !important;
   padding: 0 !important;
-  color: #1A2E3D;
-  font-style: normal;
-  font-weight: 400;
 }
 
-.lk-article-body :is(h1, h2, h3, h4, h5, h6) {
+.lk-article-body :is(p, div, h1, h2, h3, h4, h5, h6, li, blockquote):empty {
+  display: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.lk-article-body :is(h1, h2, h3, h4, h5, h6),
+.lk-article-body :is(h1, h2, h3, h4, h5, h6) * {
   font-family: var(--font-article) !important;
   font-variant-numeric: lining-nums;
   font-style: normal !important;
   font-weight: 500 !important;
   font-size: 25px !important;
   line-height: 1.24 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
   color: #163B59 !important;
-  margin: 22px 0 10px 0 !important;
+  background: transparent !important;
+}
+
+.lk-article-body :is(h1, h2, h3, h4, h5, h6) {
+  margin: 20px 0 8px 0 !important;
   padding: 0 !important;
   border: 0 !important;
 }
 
 @media (min-width: 640px) {
-  .lk-article-body :is(h1, h2, h3, h4, h5, h6) {
+  .lk-article-body :is(h1, h2, h3, h4, h5, h6),
+  .lk-article-body :is(h1, h2, h3, h4, h5, h6) * {
     font-size: 28px !important;
   }
 }
 
 .lk-article-body :is(ul, ol) {
-  margin: 0 0 12px 0 !important;
+  margin: 0 0 10px 0 !important;
   padding-left: 1.65rem !important;
-  color: #1A2E3D;
+  color: #1A2E3D !important;
 }
 
 .lk-article-body ul {
@@ -248,11 +277,8 @@
 }
 
 .lk-article-body li {
-  margin: 0 0 4px 0 !important;
+  margin: 0 0 3px 0 !important;
   padding: 0 !important;
-  font-style: normal;
-  font-weight: 400;
-  color: #1A2E3D;
 }
 
 .lk-article-body li:last-child {
@@ -260,16 +286,14 @@
 }
 
 .lk-article-body blockquote {
-  margin: 0 0 12px 0 !important;
+  margin: 0 0 10px 0 !important;
   padding: 2px 0 2px 18px !important;
   border-left: 3px solid #B69A62 !important;
-  color: #1A2E3D !important;
-  font-style: normal !important;
 }
 
 .lk-article-body :is(strong, b) {
   font-weight: 600 !important;
-  color: #163B59;
+  color: #163B59 !important;
 }
 
 .lk-article-body :is(em, i) {
@@ -283,7 +307,7 @@
 }
 
 .lk-article-body hr {
-  margin: 18px 0 !important;
+  margin: 16px 0 !important;
   border: 0 !important;
   border-top: 1px solid #DFD2BA !important;
 }

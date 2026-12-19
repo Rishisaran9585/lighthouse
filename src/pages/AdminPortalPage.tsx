@@ -2505,23 +2505,25 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                         </div>
                         <p className="text-sm">{c.body}</p>
                         <div className="flex gap-2">
-                          <button
-                            type="button"
-                            disabled={savingKey === `cmt-${c.id}`}
-                            onClick={async () => {
-                              setSavingKey(`cmt-${c.id}`);
-                              try {
-                                await moderateComment(c.id, 'approved');
-                                showToast('Comment approved.');
-                              } finally {
-                                setSavingKey(null);
-                              }
-                            }}
-                            className="inline-flex items-center gap-1.5 px-4 py-1 rounded-full bg-[#163B59] text-white text-xs disabled:opacity-60"
-                          >
-                            {savingKey === `cmt-${c.id}` && <Loader2 className="w-3 h-3 animate-spin" />}
-                            <span>{savingKey === `cmt-${c.id}` ? 'Saving...' : 'Approve'}</span>
-                          </button>
+                          {c.status !== 'approved' && (
+                            <button
+                              type="button"
+                              disabled={savingKey === `cmt-${c.id}`}
+                              onClick={async () => {
+                                setSavingKey(`cmt-${c.id}`);
+                                try {
+                                  await moderateComment(c.id, 'approved');
+                                  showToast('Comment approved.');
+                                } finally {
+                                  setSavingKey(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 px-4 py-1 rounded-full bg-[#163B59] text-white text-xs disabled:opacity-60"
+                            >
+                              {savingKey === `cmt-${c.id}` && <Loader2 className="w-3 h-3 animate-spin" />}
+                              <span>{savingKey === `cmt-${c.id}` ? 'Saving...' : 'Approve'}</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={savingKey === `cmt-${c.id}`}
@@ -2529,14 +2531,14 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                               setSavingKey(`cmt-${c.id}`);
                               try {
                                 await moderateComment(c.id, 'rejected');
-                                showToast('Comment rejected.');
+                                showToast('Comment hidden.');
                               } finally {
                                 setSavingKey(null);
                               }
                             }}
                             className="px-4 py-1 rounded-full border border-red-300 text-red-700 text-xs disabled:opacity-60"
                           >
-                            Reject
+                            {c.status === 'rejected' ? 'Hidden' : 'Hide'}
                           </button>
                         </div>
                       </div>
