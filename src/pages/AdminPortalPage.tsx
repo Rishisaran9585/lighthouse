@@ -391,6 +391,88 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     );
   }, [media, mediaSearch]);
 
+  const isAutoReplaceableThumb = (thumbUrl: string) =>
+    !thumbUrl ||
+    thumbUrl === PHOTOS.heroLighthouse ||
+    thumbUrl.includes('ytimg.com/vi/') ||
+    thumbUrl.includes('vimeocdn.com/');
+
+  const fetchVideoMetadataFromUrl = async (
+    rawUrl: string,
+    options?: { silent?: boolean; forceThumb?: boolean }
+  ) => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return;
+
+    const instantThumb = getInstantThumbnailFromVideoUrl(trimmed);
+    if (instantThumb) {
+      setEditingVideo((prev) => {
+        if (!prev || prev.videoUrl.trim() !== trimmed) return prev;
+        const shouldSetThumb = options?.forceThumb || isAutoReplaceableThumb(prev.thumbnailUrl);
+        return shouldSetThumb ? { ...prev, thumbnailUrl: instantThumb } : prev;
+      });
+    }
+
+    const isYt = Boolean(extractYouTubeInfo(trimmed));
+    const isVimeo = Boolean(extractVimeoId(trimmed));
+    if (!isYt && !isVimeo) {
+      if (!options?.silent) {
+        showToast('Paste a YouTube or Vimeo URL to fetch its thumbnail automatically.');
+      }
+      return;
+    }
+
+    lastFetchedVideoUrlRef.current = trimmed;
+    setFetchingVideoMeta(true);
+    try {
+      const res = await fetch(`/api/video-metadata?url=${encodeURIComponent(trimmed)}`);
+      const data = (await res.json()) as {
+        title?: string;
+        thumbnailUrl?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        if (!options?.silent) {
+          showToast(data.error || 'Could not fetch thumbnail from URL.');
+        }
+        return;
+      }
+      setEditingVideo((prev) => {
+        if (!prev || prev.videoUrl.trim() !== trimmed) return prev;
+        const shouldUpdateThumb =
+          Boolean(data.thumbnailUrl) &&
+          (options?.forceThumb || isAutoReplaceableThumb(prev.thumbnailUrl));
+        const shouldUpdateTitle = Boolean(data.title) && !prev.title.trim();
+        return {
+          ...prev,
+          thumbnailUrl: shouldUpdateThumb && data.thumbnailUrl ? data.thumbnailUrl : prev.thumbnailUrl,
+          title: shouldUpdateTitle && data.title ? data.title : prev.title,
+        };
+      });
+      if (!options?.silent) {
+        showToast('Video thumbnail and details fetched.');
+      }
+    } catch {
+      if (!options?.silent) {
+        showToast('Could not fetch remote video details.');
+      }
+    } finally {
+      setFetchingVideoMeta(false);
+    }
+  };
+
+  useEffect(() => {
+    const rawUrl = editingVideo?.videoUrl.trim() || '';
+    if (!rawUrl || rawUrl === lastFetchedVideoUrlRef.current) return;
+    if (!extractYouTubeInfo(rawUrl) && !extractVimeoId(rawUrl)) return;
+
+    const timer = window.setTimeout(() => {
+      void fetchVideoMetadataFromUrl(rawUrl, { silent: true });
+    }, 380);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingVideo?.videoUrl]);
+
   // --- ADMIN LOGIN PAGE AT /admin ---
   if (!isAdminSession) {
     return (
@@ -757,88 +839,6 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       ...prefill,
     });
   };
-
-  const isAutoReplaceableThumb = (thumbUrl: string) =>
-    !thumbUrl ||
-    thumbUrl === PHOTOS.heroLighthouse ||
-    thumbUrl.includes('ytimg.com/vi/') ||
-    thumbUrl.includes('vimeocdn.com/');
-
-  const fetchVideoMetadataFromUrl = async (
-    rawUrl: string,
-    options?: { silent?: boolean; forceThumb?: boolean }
-  ) => {
-    const trimmed = rawUrl.trim();
-    if (!trimmed) return;
-
-    const instantThumb = getInstantThumbnailFromVideoUrl(trimmed);
-    if (instantThumb) {
-      setEditingVideo((prev) => {
-        if (!prev || prev.videoUrl.trim() !== trimmed) return prev;
-        const shouldSetThumb = options?.forceThumb || isAutoReplaceableThumb(prev.thumbnailUrl);
-        return shouldSetThumb ? { ...prev, thumbnailUrl: instantThumb } : prev;
-      });
-    }
-
-    const isYt = Boolean(extractYouTubeInfo(trimmed));
-    const isVimeo = Boolean(extractVimeoId(trimmed));
-    if (!isYt && !isVimeo) {
-      if (!options?.silent) {
-        showToast('Paste a YouTube or Vimeo URL to fetch its thumbnail automatically.');
-      }
-      return;
-    }
-
-    lastFetchedVideoUrlRef.current = trimmed;
-    setFetchingVideoMeta(true);
-    try {
-      const res = await fetch(`/api/video-metadata?url=${encodeURIComponent(trimmed)}`);
-      const data = (await res.json()) as {
-        title?: string;
-        thumbnailUrl?: string;
-        error?: string;
-      };
-      if (!res.ok) {
-        if (!options?.silent) {
-          showToast(data.error || 'Could not fetch thumbnail from URL.');
-        }
-        return;
-      }
-      setEditingVideo((prev) => {
-        if (!prev || prev.videoUrl.trim() !== trimmed) return prev;
-        const shouldUpdateThumb =
-          Boolean(data.thumbnailUrl) &&
-          (options?.forceThumb || isAutoReplaceableThumb(prev.thumbnailUrl));
-        const shouldUpdateTitle = Boolean(data.title) && !prev.title.trim();
-        return {
-          ...prev,
-          thumbnailUrl: shouldUpdateThumb && data.thumbnailUrl ? data.thumbnailUrl : prev.thumbnailUrl,
-          title: shouldUpdateTitle && data.title ? data.title : prev.title,
-        };
-      });
-      if (!options?.silent) {
-        showToast('Video thumbnail and details fetched.');
-      }
-    } catch {
-      if (!options?.silent) {
-        showToast('Could not fetch remote video details.');
-      }
-    } finally {
-      setFetchingVideoMeta(false);
-    }
-  };
-
-  useEffect(() => {
-    const rawUrl = editingVideo?.videoUrl.trim() || '';
-    if (!rawUrl || rawUrl === lastFetchedVideoUrlRef.current) return;
-    if (!extractYouTubeInfo(rawUrl) && !extractVimeoId(rawUrl)) return;
-
-    const timer = window.setTimeout(() => {
-      void fetchVideoMetadataFromUrl(rawUrl, { silent: true });
-    }, 380);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingVideo?.videoUrl]);
 
   const handleVideoThumbUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
