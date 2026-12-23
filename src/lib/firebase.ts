@@ -30,7 +30,10 @@ const resolvedFirebaseConfig = {
 const app = initializeApp(resolvedFirebaseConfig);
 export const db = initializeFirestore(
   app,
-  { experimentalAutoDetectLongPolling: true },
+  {
+    experimentalAutoDetectLongPolling: true,
+    experimentalLongPollingOptions: { timeoutSeconds: 20 },
+  },
   resolvedFirebaseConfig.firestoreDatabaseId
 );
 export const auth = getAuth(app);
@@ -90,20 +93,21 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection(): Promise<void> {
+export async function testFirestoreConnection(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return;
+    return false;
   }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
+    return true;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes('the client is offline') || message.includes('unavailable')) {
       console.warn(
         'Firestore backend did not respond yet; continuing with cached/server editorial archive until connectivity returns.'
       );
+      return false;
     }
+    return true;
   }
 }
-
-void testConnection();

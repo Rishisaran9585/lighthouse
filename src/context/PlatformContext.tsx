@@ -18,6 +18,7 @@ import {
   db,
   googleProvider,
   handleFirestoreError,
+  testFirestoreConnection,
 } from '../lib/firebase';
 import {
   TodayVerseSource,
@@ -598,65 +599,118 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     [persistCmsSnapshot]
   );
 
-  const loadCollections = useCallback(async (firebaseAdminActive: boolean) => {
+  const loadCollections = useCallback(async (firebaseAdminActive: boolean, forceFresh = false) => {
     setLoadingData(true);
     const serverCmsPromise: Promise<PersistedCmsState | null> = fetch('/api/cms-state')
       .then(async (r) => (r.ok ? ((await r.json()) as { state?: PersistedCmsState | null }) : { state: null }))
       .then((d) => d.state || null)
       .catch(() => null);
     try {
+      type RawArchiveData = {
+        articles: ArticleRecord[];
+        categories: CategoryRecord[];
+        bibleStudies: BibleBookStudy[];
+        dailyVerses: DailyVerseRecord[];
+        prayers: PrayerRecord[];
+        videos: VideoRecord[];
+        communities: CommunityRecord[];
+        questions: QuestionRecord[];
+        comments: CommentRecord[];
+        settings: SiteSettingsRecord[];
+        engagement: Array<Partial<EngagementRecord> & { id: string }>;
+      };
 
-      const articlesQuery = firebaseAdminActive
-        ? query(collection(db, 'articles'), limit(100))
-        : query(collection(db, 'articles'), where('status', '==', 'published'), limit(100));
+      const serverCmsTask = serverCmsPromise;
+      let rawData: RawArchiveData | null = null;
 
-      const videosQuery = firebaseAdminActive
-        ? query(collection(db, 'videos'), limit(50))
-        : query(collection(db, 'videos'), where('published', '==', true), limit(50));
+      // For public visitors, fetch live Firestore collections through same-origin HTTPS REST first
+      // to avoid browser WebChannel 10s timeouts behind proxies or restrictive networks.
+      if (!firebaseAdminActive) {
+        try {
+          const archiveRes = await fetch(
+            forceFresh ? '/api/public-archive?fresh=1' : '/api/public-archive'
+          );
+          if (archiveRes.ok) {
+            const parsed = (await archiveRes.json()) as { ok?: boolean; data?: RawArchiveData };
+            if (parsed?.ok && parsed.data) {
+              rawData = parsed.data;
+            }
+          }
+        } catch {
+          rawData = null;
+        }
+      } else {
+        void testFirestoreConnection();
+      }
 
-      const questionsQuery = firebaseAdminActive
-        ? query(collection(db, 'questions'), limit(60))
-        : query(collection(db, 'questions'), where('status', '==', 'answered'), limit(60));
+      if (!rawData) {
+        const articlesQuery = firebaseAdminActive
+          ? query(collection(db, 'articles'), limit(100))
+          : query(collection(db, 'articles'), where('status', '==', 'published'), limit(100));
 
-      const commentsQuery = firebaseAdminActive
-        ? query(collection(db, 'comments'), limit(250))
-        : query(collection(db, 'comments'), where('status', '==', 'approved'), limit(250));
+        const videosQuery = firebaseAdminActive
+          ? query(collection(db, 'videos'), limit(50))
+          : query(collection(db, 'videos'), where('published', '==', true), limit(50));
 
-      const [
-        serverCms,
-        artSnap,
-        catSnap,
-        studySnap,
-        verseSnap,
-        prayerSnap,
-        vidSnap,
-        commSnap,
-        qSnap,
-        cSnap,
-        settingsSnap,
-        engSnap,
-      ] = await Promise.all([
-        serverCmsPromise,
-        getDocs(articlesQuery),
-        getDocs(query(collection(db, 'categories'), limit(25))),
-        getDocs(query(collection(db, 'bibleStudies'), limit(60))),
-        getDocs(query(collection(db, 'dailyVerses'), limit(30))),
-        getDocs(query(collection(db, 'prayers'), limit(50))),
-        getDocs(videosQuery),
-        getDocs(query(collection(db, 'communities'), limit(20))),
-        getDocs(questionsQuery),
-        getDocs(commentsQuery),
-        getDocs(query(collection(db, 'settings'), limit(5))),
-        getDocs(query(collection(db, 'engagement'), limit(300))).catch(() => null),
-      ]);
+        const questionsQuery = firebaseAdminActive
+          ? query(collection(db, 'questions'), limit(60))
+          : query(collection(db, 'questions'), where('status', '==', 'answered'), limit(60));
 
-      if (engSnap && !engSnap.empty) {
+        const commentsQuery = firebaseAdminActive
+          ? query(collection(db, 'comments'), limit(250))
+          : query(collection(db, 'comments'), where('status', '==', 'approved'), limit(250));
+
+        const [
+          artSnap,
+          catSnap,
+          studySnap,
+          verseSnap,
+          prayerSnap,
+          vidSnap,
+          commSnap,
+          qSnap,
+          cSnap,
+          settingsSnap,
+          engSnap,
+        ] = await Promise.all([
+          getDocs(articlesQuery),
+          getDocs(query(collection(db, 'categories'), limit(25))),
+          getDocs(query(collection(db, 'bibleStudies'), limit(60))),
+          getDocs(query(collection(db, 'dailyVerses'), limit(30))),
+          getDocs(query(collection(db, 'prayers'), limit(50))),
+          getDocs(videosQuery),
+          getDocs(query(collection(db, 'communities'), limit(20))),
+          getDocs(questionsQuery),
+          getDocs(commentsQuery),
+          getDocs(query(collection(db, 'settings'), limit(5))),
+          getDocs(query(collection(db, 'engagement'), limit(300))).catch(() => null),
+        ]);
+
+        rawData = {
+          articles: artSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ArticleRecord, 'id'>) })),
+          categories: catSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CategoryRecord, 'id'>) })),
+          bibleStudies: studySnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<BibleBookStudy, 'id'>) })),
+          dailyVerses: verseSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DailyVerseRecord, 'id'>) })),
+          prayers: prayerSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PrayerRecord, 'id'>) })),
+          videos: vidSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VideoRecord, 'id'>) })),
+          communities: commSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CommunityRecord, 'id'>) })),
+          questions: qSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<QuestionRecord, 'id'>) })),
+          comments: cSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CommentRecord, 'id'>) })),
+          settings: settingsSnap.docs.map((d) => d.data() as SiteSettingsRecord),
+          engagement: engSnap
+            ? engSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Partial<EngagementRecord>) }))
+            : [],
+        };
+      }
+
+      const serverCms = await serverCmsTask;
+
+      if (rawData.engagement.length > 0) {
         setEngagement((prev) => {
           const next = { ...prev };
-          for (const d of engSnap.docs) {
-            const data = d.data() as Partial<EngagementRecord>;
-            if (data.targetType) {
-              next[d.id] = {
+          for (const data of rawData.engagement) {
+            if (data.targetType && data.id) {
+              next[data.id] = {
                 targetType: data.targetType,
                 views: typeof data.views === 'number' ? data.views : 0,
                 likes: typeof data.likes === 'number' ? data.likes : 0,
@@ -687,87 +741,87 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       fallbackCmsRef.current = fallbackCms;
       const hasPasscodeOverlay = Boolean(fallbackCms?.initialized);
 
-      const hasSettingsDoc = !settingsSnap.empty;
+      const hasSettingsDoc = rawData.settings.length > 0;
       const hasFirestoreArchive =
         hasSettingsDoc ||
-        !artSnap.empty ||
-        !vidSnap.empty ||
-        !studySnap.empty ||
-        !verseSnap.empty ||
-        !prayerSnap.empty;
+        rawData.articles.length > 0 ||
+        rawData.videos.length > 0 ||
+        rawData.bibleStudies.length > 0 ||
+        rawData.dailyVerses.length > 0 ||
+        rawData.prayers.length > 0;
 
       if (hasFirestoreArchive) {
         setFirestoreSeeded(true);
         liveRef.current.firestoreSeeded = true;
 
-        const baseArticles = !artSnap.empty
-          ? artSnap.docs
-              .map((d) => ({ id: d.id, ...(d.data() as Omit<ArticleRecord, 'id'>) }))
-              .sort((a, b) => b.publishedDate.localeCompare(a.publishedDate))
-          : hasSettingsDoc
-            ? []
-            : ORIGINAL_ARTICLES;
+        const baseArticles =
+          rawData.articles.length > 0
+            ? [...rawData.articles].sort((a, b) => b.publishedDate.localeCompare(a.publishedDate))
+            : hasSettingsDoc
+              ? []
+              : ORIGINAL_ARTICLES;
         setArticles(
           upgradeDefaultArticleArtwork(
             mergeWithPasscodeOverlay(baseArticles, fallbackCms?.articles, deleted.articles, false)
           ).sort((a, b) => b.publishedDate.localeCompare(a.publishedDate))
         );
 
-        const baseCats = !catSnap.empty
-          ? catSnap.docs
-              .map((d) => ({ id: d.id, ...(d.data() as Omit<CategoryRecord, 'id'>) }))
-              .sort((a, b) => a.order - b.order)
-          : INITIAL_CATEGORIES;
+        const baseCats =
+          rawData.categories.length > 0
+            ? [...rawData.categories].sort((a, b) => a.order - b.order)
+            : INITIAL_CATEGORIES;
         setCategories(
           upgradeDefaultCategoryArtwork(
             mergeWithPasscodeOverlay(baseCats, fallbackCms?.categories, [], false)
           )
         );
 
-        const baseStudies = !studySnap.empty
-          ? studySnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<BibleBookStudy, 'id'>) }))
-          : hasSettingsDoc
-            ? []
-            : BIBLE_STUDY_BOOKS;
+        const baseStudies =
+          rawData.bibleStudies.length > 0
+            ? rawData.bibleStudies
+            : hasSettingsDoc
+              ? []
+              : BIBLE_STUDY_BOOKS;
         setBibleStudies(mergeWithPasscodeOverlay(baseStudies, fallbackCms?.bibleStudies, deleted.bibleStudies, false));
 
-        const baseVerses = !verseSnap.empty
-          ? verseSnap.docs
-              .map((d) => ({ id: d.id, ...(d.data() as Omit<DailyVerseRecord, 'id'>) }))
-              .sort((a, b) => b.scheduledDate.localeCompare(a.scheduledDate))
-          : hasSettingsDoc
-            ? []
-            : INITIAL_DAILY_VERSES;
+        const baseVerses =
+          rawData.dailyVerses.length > 0
+            ? [...rawData.dailyVerses].sort((a, b) => b.scheduledDate.localeCompare(a.scheduledDate))
+            : hasSettingsDoc
+              ? []
+              : INITIAL_DAILY_VERSES;
         setDailyVerses(mergeWithPasscodeOverlay(baseVerses, fallbackCms?.dailyVerses, deleted.dailyVerses, false));
 
-        const basePrayers = !prayerSnap.empty
-          ? prayerSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PrayerRecord, 'id'>) }))
-          : hasSettingsDoc
-            ? []
-            : INITIAL_PRAYERS;
+        const basePrayers =
+          rawData.prayers.length > 0
+            ? rawData.prayers
+            : hasSettingsDoc
+              ? []
+              : INITIAL_PRAYERS;
         setPrayers(mergeWithPasscodeOverlay(basePrayers, fallbackCms?.prayers, deleted.prayers, false));
 
-        const baseVideos = !vidSnap.empty
-          ? vidSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VideoRecord, 'id'>) }))
-          : hasSettingsDoc
-            ? []
-            : INITIAL_VIDEOS;
+        const baseVideos =
+          rawData.videos.length > 0
+            ? rawData.videos
+            : hasSettingsDoc
+              ? []
+              : INITIAL_VIDEOS;
         setVideos(mergeWithPasscodeOverlay(baseVideos, fallbackCms?.videos, deleted.videos, false));
 
-        const baseComms = !commSnap.empty
-          ? commSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CommunityRecord, 'id'>) }))
-          : INITIAL_COMMUNITIES;
+        const baseComms =
+          rawData.communities.length > 0 ? rawData.communities : INITIAL_COMMUNITIES;
         setCommunities(mergeWithPasscodeOverlay(baseComms, fallbackCms?.communities, [], false));
 
-        const baseQs = !qSnap.empty
-          ? qSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<QuestionRecord, 'id'>) }))
-          : hasSettingsDoc
-            ? []
-            : INITIAL_QUESTIONS;
+        const baseQs =
+          rawData.questions.length > 0
+            ? rawData.questions
+            : hasSettingsDoc
+              ? []
+              : INITIAL_QUESTIONS;
         setQuestions(mergeWithPasscodeOverlay(baseQs, fallbackCms?.questions, deleted.questions, false));
 
-        if (!cSnap.empty) {
-          setComments(cSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CommentRecord, 'id'>) })));
+        if (rawData.comments.length > 0) {
+          setComments(rawData.comments);
         }
 
         if (!mediaLoadedRef.current) {
@@ -780,7 +834,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (hasSettingsDoc) {
-          setSettings(fallbackCms?.settings ?? (settingsSnap.docs[0].data() as SiteSettingsRecord));
+          setSettings(fallbackCms?.settings ?? rawData.settings[0]);
         } else if (fallbackCms?.settings) {
           setSettings(fallbackCms.settings);
         }
@@ -1213,7 +1267,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshAllData = async () => {
-    await loadCollections(isFirebaseAdmin);
+    await loadCollections(isFirebaseAdmin, true);
     if (mediaLoadedRef.current) {
       mediaLoadedRef.current = false;
       await ensureMediaLoaded();

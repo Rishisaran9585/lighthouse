@@ -6,6 +6,7 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  Headphones,
   Loader2,
   Play,
   Search,
@@ -24,6 +25,8 @@ import { BrandWordmark } from '../components/BrandWordmark';
 import { VideoPlayerModal } from '../components/VideoPlayerModal';
 import { VideoThumbnail } from '../components/VideoThumbnail';
 import { RichArticleContent } from '../components/RichArticleEditor';
+import { ArticleAudioPlayer } from '../components/ArticleAudioPlayer';
+import { ArticleAudioLibrary } from '../components/ArticleAudioLibrary';
 import { EngagementStatsStrip, ItemCommentsSection } from '../components/EngagementBar';
 
 interface ArticlesLibraryPageProps {
@@ -54,7 +57,7 @@ export function ArticlesLibraryPage({
   } = usePlatform();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCat, setSelectedCat] = useState<'All' | CategoryName | 'Videos' | 'Saved'>('All');
+  const [selectedCat, setSelectedCat] = useState<'All' | CategoryName | 'Audio' | 'Videos' | 'Saved'>('All');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'popular'>('newest');
   const [dateFilter, setDateFilter] = useState<string>('all');
   const [exactDate, setExactDate] = useState<string>('');
@@ -155,7 +158,7 @@ export function ArticlesLibraryPage({
     const q = searchQuery.trim().toLowerCase();
     const list = published.filter((a) => {
       const catMatch =
-        selectedCat === 'All'
+        selectedCat === 'All' || selectedCat === 'Audio'
           ? true
           : selectedCat === 'Saved'
             ? savedArticleIds.includes(a.id)
@@ -332,7 +335,14 @@ export function ArticlesLibraryPage({
         </div>
 
         {/* Clean Standardized Long-Form Reading Column */}
-        <div className="max-w-3xl mx-auto px-6">
+        <div className="max-w-3xl mx-auto px-6 space-y-10">
+          <ArticleAudioPlayer
+            articleId={currentArticle.id}
+            title={currentArticle.title}
+            author={currentArticle.author}
+            excerpt={currentArticle.excerpt}
+            content={currentArticle.content}
+          />
           <RichArticleContent content={currentArticle.content} />
         </div>
 
@@ -407,6 +417,7 @@ export function ArticlesLibraryPage({
 
   // --- BLOG LISTING & CATEGORY PAGES ---
   const isQuestionsCategory = selectedCat === 'Questions';
+  const isAudioTab = selectedCat === 'Audio';
   const isVideosTab = selectedCat === 'Videos';
   const answeredQuestions = questions.filter((q) => q.status === 'answered');
 
@@ -439,7 +450,9 @@ export function ArticlesLibraryPage({
           <div className="lg:col-span-7 flex flex-col justify-center px-6 sm:px-10 lg:px-14 xl:px-20 py-14 space-y-3.5">
             <p className="font-engraved text-[11px] uppercase tracking-[0.22em] text-[#D8C19B] font-semibold flex items-center gap-2.5">
               <span className="inline-block w-6 h-px bg-[#B69A62]" aria-hidden="true" />
-              {isVideosTab ? (
+              {isAudioTab ? (
+                <span>Audio Library</span>
+              ) : isVideosTab ? (
                 <span>Video Library</span>
               ) : activeCategoryObj ? (
                 <span>Editorial Category</span>
@@ -451,20 +464,24 @@ export function ArticlesLibraryPage({
               )}
             </p>
             <h1 className="font-serif font-semibold text-4xl sm:text-5xl text-white leading-tight">
-              {isVideosTab
-                ? 'Videos & Visual Reflections'
-                : activeCategoryObj
-                  ? activeCategoryObj.name === 'Questions'
-                    ? 'Questions Worth Exploring'
-                    : activeCategoryObj.name
-                  : 'Articles & Reflections'}
+              {isAudioTab
+                ? 'Audio Essays & Reflections'
+                : isVideosTab
+                  ? 'Videos & Visual Reflections'
+                  : activeCategoryObj
+                    ? activeCategoryObj.name === 'Questions'
+                      ? 'Questions Worth Exploring'
+                      : activeCategoryObj.name
+                    : 'Articles & Reflections'}
             </h1>
             <p className="text-sm sm:text-base text-[#DCE7F0] max-w-2xl leading-relaxed font-normal">
-              {isVideosTab
-                ? 'Christian teachings, biblical studies, and inspirational visual reflections.'
-                : activeCategoryObj
-                  ? activeCategoryObj.description
-                  : 'Discover biblical reflections, Christian essays, spiritual healing notes, and poetic psalms.'}
+              {isAudioTab
+                ? 'Listen to every published article read aloud in full—play straight through, adjust speed, or open the text anytime.'
+                : isVideosTab
+                  ? 'Christian teachings, biblical studies, and inspirational visual reflections.'
+                  : activeCategoryObj
+                    ? activeCategoryObj.description
+                    : 'Discover biblical reflections, Christian essays, spiritual healing notes, and poetic psalms.'}
             </p>
           </div>
           <div className="lg:col-span-5 relative min-h-[220px] bg-[#0F2B42]">
@@ -516,6 +533,21 @@ export function ArticlesLibraryPage({
                 {cat.name}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCat('Audio');
+                setPage(1);
+              }}
+              className={`cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
+                isAudioTab
+                  ? 'bg-[#163B59] text-white shadow-xs'
+                  : 'bg-white border border-[#D8C19B] text-[#163B59] hover:bg-[#E9E0CE]'
+              }`}
+            >
+              <Headphones className="w-3.5 h-3.5" />
+              <span>Audio</span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -869,8 +901,22 @@ export function ArticlesLibraryPage({
           )
         )}
 
+        {/* Audio Tab Playlist Inside Articles */}
+        {isAudioTab && (
+          <ArticleAudioLibrary
+            articles={filteredArticles}
+            onOpenArticle={(slug) => onNavigate('article', slug)}
+            onResetFilters={() => {
+              setSearchQuery('');
+              setDateFilter('all');
+              setExactDate('');
+              setPage(1);
+            }}
+          />
+        )}
+
         {/* Editorial Article Grid */}
-        {!isQuestionsCategory && !isVideosTab && paginatedArticles.length === 0 ? (
+        {!isQuestionsCategory && !isAudioTab && !isVideosTab && paginatedArticles.length === 0 ? (
           <div className="py-16 px-6 text-center space-y-4">
             <p className="font-serif text-3xl text-[#163B59]">
               {selectedCat === 'Saved' ? 'No saved essays yet.' : 'No articles found.'}
@@ -895,7 +941,7 @@ export function ArticlesLibraryPage({
             </button>
           </div>
         ) : (
-          !isQuestionsCategory && !isVideosTab && (
+          !isQuestionsCategory && !isAudioTab && !isVideosTab && (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                 {paginatedArticles.map((article) => {

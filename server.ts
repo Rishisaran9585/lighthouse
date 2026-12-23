@@ -1573,6 +1573,179 @@ function sendMediaUrlResponse(res: Response, storedUrl: string, cacheControl: st
   return false;
 }
 
+type FirestoreRestValue = {
+  stringValue?: string;
+  integerValue?: string;
+  doubleValue?: number;
+  booleanValue?: boolean;
+  nullValue?: null;
+  timestampValue?: string;
+  arrayValue?: { values?: FirestoreRestValue[] };
+  mapValue?: { fields?: Record<string, FirestoreRestValue> };
+};
+
+function decodeFirestoreValue(value: FirestoreRestValue | undefined): unknown {
+  if (!value) return undefined;
+  if ('stringValue' in value) return value.stringValue;
+  if ('integerValue' in value) return Number(value.integerValue);
+  if ('doubleValue' in value) return value.doubleValue;
+  if ('booleanValue' in value) return value.booleanValue;
+  if ('timestampValue' in value) return value.timestampValue;
+  if ('nullValue' in value) return null;
+  if ('arrayValue' in value) {
+    return (value.arrayValue?.values ?? []).map((v) => decodeFirestoreValue(v));
+  }
+  if ('mapValue' in value) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value.mapValue?.fields ?? {})) {
+      out[k] = decodeFirestoreValue(v);
+    }
+    return out;
+  }
+  return undefined;
+}
+
+function decodeFirestoreDoc(doc: { name?: string; fields?: Record<string, FirestoreRestValue> }): Record<string, unknown> {
+  const id = (doc.name || '').split('/').pop() || '';
+  const data: Record<string, unknown> = { id };
+  for (const [k, v] of Object.entries(doc.fields ?? {})) {
+    data[k] = decodeFirestoreValue(v);
+  }
+  return data;
+}
+
+type PublicArchivePayload = {
+  articles: Record<string, unknown>[];
+  categories: Record<string, unknown>[];
+  bibleStudies: Record<string, unknown>[];
+  dailyVerses: Record<string, unknown>[];
+  prayers: Record<string, unknown>[];
+  videos: Record<string, unknown>[];
+  communities: Record<string, unknown>[];
+  questions: Record<string, unknown>[];
+  comments: Record<string, unknown>[];
+  settings: Record<string, unknown>[];
+  engagement: Record<string, unknown>[];
+};
+
+let cachedPublicArchive: { fetchedAt: number; payload: PublicArchivePayload } | null = null;
+let inFlightPublicArchive: Promise<PublicArchivePayload> | null = null;
+const PUBLIC_ARCHIVE_TTL_MS = 15_000;
+
+async function fetchPublicFirestoreCollection(
+  runQueryUrl: string,
+  structuredQuery: Record<string, unknown>
+): Promise<Record<string, unknown>[]> {
+  const res = await fetch(runQueryUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ structuredQuery }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) {
+    throw new Error(`Firestore REST HTTP ${res.status}`);
+  }
+  const rows = (await res.json()) as Array<{
+    document?: { name?: string; fields?: Record<string, FirestoreRestValue> };
+  }>;
+  if (!Array.isArray(rows)) return [];
+  return rows.filter((r) => Boolean(r?.document)).map((r) => decodeFirestoreDoc(r.document!));
+}
+
+// Public read-only archive endpoint backed directly by Firestore REST (enforces Firestore security rules; zero Admin SDK)
+app.get('/api/public-archive', async (req: Request, res: Response) => {
+  const forceFresh = req.query.fresh === '1';
+  const { projectId, databaseId } = readFirebaseStorageTarget();
+  if (!projectId) {
+    res.status(503).json({ error: 'Firestore project is not configured.' });
+    return;
+  }
+
+  if (!forceFresh && cachedPublicArchive && Date.now() - cachedPublicArchive.fetchedAt < PUBLIC_ARCHIVE_TTL_MS) {
+    res.set('Cache-Control', 'public, max-age=15');
+    res.json({ ok: true, data: cachedPublicArchive.payload, cached: true });
+    return;
+  }
+
+  try {
+    if (!inFlightPublicArchive || forceFresh) {
+      const runQueryUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId || '(default)')}/documents:runQuery`;
+
+      inFlightPublicArchive = Promise.all([
+        fetchPublicFirestoreCollection(runQueryUrl, {
+          from: [{ collectionId: 'articles' }],
+          where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'published' } } },
+          limit: 100,
+        }),
+        fetchPublicFirestoreCollection(runQueryUrl, { from: [{ collectionId: 'categories' }], limit: 25 }),
+        fetchPublicFirestoreCollection(runQueryUrl, { from: [{ collectionId: 'bibleStudies' }], limit: 60 }),
+        fetchPublicFirestoreCollection(runQueryUrl, { from: [{ collectionId: 'dailyVerses' }], limit: 30 }),
+        fetchPublicFirestoreCollection(runQueryUrl, { from: [{ collectionId: 'prayers' }], limit: 50 }),
+        fetchPublicFirestoreCollection(runQueryUrl, {
+          from: [{ collectionId: 'videos' }],
+          where: { fieldFilter: { field: { fieldPath: 'published' }, op: 'EQUAL', value: { booleanValue: true } } },
+          limit: 50,
+        }),
+        fetchPublicFirestoreCollection(runQueryUrl, { from: [{ collectionId: 'communities' }], limit: 20 }),
+        fetchPublicFirestoreCollection(runQueryUrl, {
+          from: [{ collectionId: 'questions' }],
+          where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'answered' } } },
+          limit: 60,
+        }),
+        fetchPublicFirestoreCollection(runQueryUrl, {
+          from: [{ collectionId: 'comments' }],
+          where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'approved' } } },
+          limit: 250,
+        }),
+        fetchPublicFirestoreCollection(runQueryUrl, { from: [{ collectionId: 'settings' }], limit: 5 }),
+        fetchPublicFirestoreCollection(runQueryUrl, { from: [{ collectionId: 'engagement' }], limit: 300 }).catch(() => []),
+      ])
+        .then(
+          ([
+            articles,
+            categories,
+            bibleStudies,
+            dailyVerses,
+            prayers,
+            videos,
+            communities,
+            questions,
+            comments,
+            settings,
+            engagement,
+          ]) => {
+            const payload: PublicArchivePayload = {
+              articles,
+              categories,
+              bibleStudies,
+              dailyVerses,
+              prayers,
+              videos,
+              communities,
+              questions,
+              comments,
+              settings,
+              engagement,
+            };
+            cachedPublicArchive = { fetchedAt: Date.now(), payload };
+            return payload;
+          }
+        )
+        .finally(() => {
+          inFlightPublicArchive = null;
+        });
+    }
+
+    const payload = await inFlightPublicArchive;
+    res.set('Cache-Control', 'public, max-age=15');
+    res.json({ ok: true, data: payload, cached: false });
+  } catch (error) {
+    res.status(503).json({
+      error: error instanceof Error ? error.message : 'Unable to reach Firestore archive right now.',
+    });
+  }
+});
+
 // Serve Firestore-stored (or server-CMS-cached) media images via /api/media-image/:id
 app.get('/api/media-image/:id', async (req: Request, res: Response) => {
   const rawId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
