@@ -57,6 +57,7 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
   const {
     bibleStudies,
     dailyVerses,
+    todayVerse,
     prayers,
     videos,
     communities,
@@ -102,7 +103,7 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
   const [contactStatus, setContactStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [contactErr, setContactErr] = useState('');
 
-  const todayDailyVerse = dailyVerses.find((v) => v.isToday) || dailyVerses[0];
+  const todayDailyVerse = todayVerse;
 
   useEffect(() => {
     if (route === 'bible-study' && selectedBook?.id) {
@@ -358,8 +359,8 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
   }
 
   if (route === 'daily-verse') {
-    const today = dailyVerses.find((v) => v.isToday) || dailyVerses[0];
-    const archive = dailyVerses.filter((v) => v.id !== today?.id);
+    const today = todayVerse;
+    const archive = dailyVerses.filter((v) => v.id !== today?.id && v.reference !== today?.reference);
 
     const handleCopy = (id: string, text: string, ref: string) => {
       void navigator.clipboard?.writeText(`"${text}" — ${ref} (LighthouseKeyes)`);

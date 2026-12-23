@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { GoogleGenAI } from '@google/genai';
 
 dotenv.config();
 
@@ -1345,6 +1346,211 @@ app.get('/api/public-config', (_req: Request, res: Response) => {
     gaMeasurementId: readGaMeasurementId(),
     persistentUploads: Boolean(process.env.UPLOADS_DIR?.trim()),
   });
+});
+
+// Server-side daily Scripture generator using Gemini (cached once per calendar date)
+interface CachedDailyVerse {
+  id: string;
+  reference: string;
+  text: string;
+  reflection: string;
+  chapterSummary: string;
+  scheduledDate: string;
+  isToday: boolean;
+}
+
+const DAILY_VERSE_CACHE_PATH = process.env.UPLOADS_DIR?.trim()
+  ? path.resolve(process.env.UPLOADS_DIR.trim(), '.lighthouse-daily-verses.json')
+  : path.resolve(__dirname, '.lighthouse-daily-verses.json');
+
+let geminiClient: GoogleGenAI | null = null;
+function getGeminiClient(): GoogleGenAI {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) {
+    const err = new Error('GEMINI_API_KEY is not configured on the server.');
+    (err as Error & { statusCode?: number }).statusCode = 503;
+    throw err;
+  }
+  if (!geminiClient) {
+    geminiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+  }
+  return geminiClient;
+}
+
+function readDailyVerseCache(): Record<string, CachedDailyVerse> {
+  try {
+    if (!fs.existsSync(DAILY_VERSE_CACHE_PATH)) return {};
+    const parsed = JSON.parse(fs.readFileSync(DAILY_VERSE_CACHE_PATH, 'utf8')) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as Record<string, CachedDailyVerse>;
+  } catch {
+    return {};
+  }
+}
+
+function writeDailyVerseCache(cache: Record<string, CachedDailyVerse>): void {
+  try {
+    const keys = Object.keys(cache).sort().slice(-120);
+    const trimmed: Record<string, CachedDailyVerse> = {};
+    for (const k of keys) {
+      trimmed[k] = cache[k];
+    }
+    fs.mkdirSync(path.dirname(DAILY_VERSE_CACHE_PATH), { recursive: true });
+    fs.writeFileSync(DAILY_VERSE_CACHE_PATH, JSON.stringify(trimmed, null, 2), 'utf8');
+  } catch {
+    // Non-fatal cache write error
+  }
+}
+
+async function generateDailyVerseWithGemini(
+  dateKey: string,
+  avoidRefs: string[]
+): Promise<CachedDailyVerse> {
+  const ai = getGeminiClient();
+  const avoidClause = avoidRefs.length
+    ? ` Do not repeat any of these recently used passages: ${avoidRefs.slice(-30).join(', ')}.`
+    : '';
+
+  const interaction = await ai.interactions.create({
+    model: 'gemini-helium',
+    input: `Choose one encouraging, authentic Bible verse for the date ${dateKey} using accurate public-domain World English Bible (WEB) or King James Version (KJV) wording.${avoidClause} Return only valid JSON with reference, text, reflection, and chapterSummary.`,
+    system_instruction:
+      'You are a careful Christian devotional editor. Always quote Scripture faithfully without adding commentary inside the verse text. Write warm, clear, concise reflections (2 sentences) and brief historical or biblical chapter context summaries (1 to 2 sentences).',
+    generation_config: { thinking_level: 'low' },
+    store: false,
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: {
+        type: 'object',
+        properties: {
+          reference: {
+            type: 'string',
+            description: 'Bible book, chapter, and verse(s), e.g. Psalm 27:1',
+          },
+          text: {
+            type: 'string',
+            description: 'Accurate public-domain Bible verse text (WEB or KJV) with no quotation marks.',
+          },
+          reflection: {
+            type: 'string',
+            description: 'Warm, encouraging 2-sentence devotional reflection.',
+          },
+          chapterSummary: {
+            type: 'string',
+            description: 'Concise 1-2 sentence summary of the surrounding Bible chapter.',
+          },
+        },
+        required: ['reference', 'text', 'reflection', 'chapterSummary'],
+      },
+    },
+  });
+
+  const rawText = interaction.output_text?.trim();
+  if (!rawText) {
+    throw new Error('Daily verse generator returned an empty response.');
+  }
+
+  const parsed = JSON.parse(rawText) as Partial<CachedDailyVerse>;
+  const reference = typeof parsed.reference === 'string' ? parsed.reference.trim().slice(0, 100) : '';
+  const text = typeof parsed.text === 'string' ? parsed.text.trim().replace(/^["“]|["”]$/g, '').slice(0, 1000) : '';
+  const reflection = typeof parsed.reflection === 'string' ? parsed.reflection.trim().slice(0, 2000) : '';
+  const chapterSummary = typeof parsed.chapterSummary === 'string' ? parsed.chapterSummary.trim().slice(0, 1000) : '';
+
+  if (reference.length < 2 || text.length < 5 || reflection.length < 5) {
+    throw new Error('Generated verse did not match expected format.');
+  }
+
+  return {
+    id: `daily-ai-${dateKey}`,
+    reference,
+    text,
+    reflection,
+    chapterSummary,
+    scheduledDate: dateKey,
+    isToday: true,
+  };
+}
+
+const inFlightDailyVerses = new Map<string, Promise<CachedDailyVerse>>();
+let lastManualGenerateAt = 0;
+
+function normalizeDateKey(raw: unknown): string {
+  if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+    return raw.trim();
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
+app.get('/api/daily-verse', async (req: Request, res: Response) => {
+  const dateKey = normalizeDateKey(req.query.date);
+  const cache = readDailyVerseCache();
+  if (cache[dateKey]) {
+    res.json({ verse: cache[dateKey], source: 'cache' });
+    return;
+  }
+
+  try {
+    let pending = inFlightDailyVerses.get(dateKey);
+    if (!pending) {
+      const avoidRefs = Object.values(cache)
+        .map((v) => v.reference)
+        .filter(Boolean);
+      pending = generateDailyVerseWithGemini(dateKey, avoidRefs).then((verse) => {
+        const latest = readDailyVerseCache();
+        latest[dateKey] = verse;
+        writeDailyVerseCache(latest);
+        return verse;
+      });
+      inFlightDailyVerses.set(dateKey, pending);
+      pending.finally(() => {
+        inFlightDailyVerses.delete(dateKey);
+      });
+    }
+
+    const verse = await pending;
+    res.json({ verse, source: 'gemini' });
+  } catch (err: unknown) {
+    const status = (err as { statusCode?: number }).statusCode || 502;
+    res.status(status).json({
+      error: err instanceof Error ? err.message : 'Unable to generate today’s Scripture right now.',
+    });
+  }
+});
+
+app.post('/api/daily-verse/generate', async (req: Request, res: Response) => {
+  const now = Date.now();
+  if (now - lastManualGenerateAt < 4000) {
+    res.status(429).json({ error: 'Please wait a few seconds before generating another verse.' });
+    return;
+  }
+  lastManualGenerateAt = now;
+
+  const dateKey = normalizeDateKey(req.body?.date);
+  const cache = readDailyVerseCache();
+  const avoidRefs = [
+    ...Object.values(cache).map((v) => v.reference),
+    ...(typeof req.body?.excludeReference === 'string' && req.body.excludeReference.trim()
+      ? [req.body.excludeReference.trim()]
+      : []),
+  ].filter(Boolean);
+
+  try {
+    const verse = await generateDailyVerseWithGemini(dateKey, avoidRefs);
+    if (req.body?.saveForDate) {
+      cache[dateKey] = verse;
+      writeDailyVerseCache(cache);
+    }
+    res.json({ verse, source: 'gemini' });
+  } catch (err: unknown) {
+    const status = (err as { statusCode?: number }).statusCode || 502;
+    res.status(status).json({
+      error: err instanceof Error ? err.message : 'Unable to generate a verse right now.',
+    });
+  }
 });
 
 const CMS_STATE_PATH = process.env.UPLOADS_DIR?.trim()

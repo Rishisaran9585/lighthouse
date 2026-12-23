@@ -20,6 +20,11 @@ import {
   handleFirestoreError,
 } from '../lib/firebase';
 import {
+  TodayVerseSource,
+  getLocalDateKey,
+  resolveTodayVerse,
+} from '../lib/dailyVerseRotation';
+import {
   ArticleRecord,
   BIBLE_STUDY_BOOKS,
   BibleBookStudy,
@@ -131,6 +136,9 @@ interface PlatformContextValue {
   categories: CategoryRecord[];
   bibleStudies: BibleBookStudy[];
   dailyVerses: DailyVerseRecord[];
+  todayVerse: DailyVerseRecord;
+  todayVerseSource: TodayVerseSource;
+  setAutoDailyVerse: (verse: DailyVerseRecord | null) => void;
   prayers: PrayerRecord[];
   videos: VideoRecord[];
   communities: CommunityRecord[];
@@ -161,6 +169,7 @@ interface PlatformContextValue {
 
   // Admin CRUD actions
   refreshAllData: () => Promise<void>;
+  ensureMediaLoaded: () => Promise<void>;
   seedArchiveToFirestore: () => Promise<void>;
   saveArticle: (article: ArticleRecord) => Promise<void>;
   deleteArticle: (articleId: string) => Promise<void>;
@@ -327,6 +336,8 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const [categories, setCategories] = useState<CategoryRecord[]>(INITIAL_CATEGORIES);
   const [bibleStudies, setBibleStudies] = useState<BibleBookStudy[]>(BIBLE_STUDY_BOOKS);
   const [dailyVerses, setDailyVerses] = useState<DailyVerseRecord[]>(INITIAL_DAILY_VERSES);
+  const [todayDateKey, setTodayDateKey] = useState<string>(() => getLocalDateKey());
+  const [autoDailyVerse, setAutoDailyVerse] = useState<DailyVerseRecord | null>(null);
   const [prayers, setPrayers] = useState<PrayerRecord[]>(INITIAL_PRAYERS);
   const [videos, setVideos] = useState<VideoRecord[]>(INITIAL_VIDEOS);
   const [communities, setCommunities] = useState<CommunityRecord[]>(INITIAL_COMMUNITIES);
@@ -337,6 +348,9 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const [contactMessages, setContactMessages] = useState<ContactSubmission[]>([]);
   const [loadingData, setLoadingData] = useState(true);
   const [firestoreSeeded, setFirestoreSeeded] = useState(false);
+  const mediaLoadedRef = useRef(false);
+  const mediaLoadPromiseRef = useRef<Promise<void> | null>(null);
+  const fallbackCmsRef = useRef<PersistedCmsState | null>(null);
 
   const liveRef = useRef({
     articles: ORIGINAL_ARTICLES,
@@ -619,7 +633,6 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         commSnap,
         qSnap,
         cSnap,
-        mediaSnap,
         settingsSnap,
         engSnap,
       ] = await Promise.all([
@@ -633,7 +646,6 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         getDocs(query(collection(db, 'communities'), limit(20))),
         getDocs(questionsQuery),
         getDocs(commentsQuery),
-        getDocs(query(collection(db, 'media'), limit(60))),
         getDocs(query(collection(db, 'settings'), limit(5))),
         getDocs(query(collection(db, 'engagement'), limit(300))).catch(() => null),
       ]);
@@ -672,6 +684,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           : serverCms || localCms;
       const deleted = normalizeDeletedIds(fallbackCms?.deletedIds);
       liveRef.current.deletedIds = deleted;
+      fallbackCmsRef.current = fallbackCms;
       const hasPasscodeOverlay = Boolean(fallbackCms?.initialized);
 
       const hasSettingsDoc = !settingsSnap.empty;
@@ -681,8 +694,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         !vidSnap.empty ||
         !studySnap.empty ||
         !verseSnap.empty ||
-        !prayerSnap.empty ||
-        !mediaSnap.empty;
+        !prayerSnap.empty;
 
       if (hasFirestoreArchive) {
         setFirestoreSeeded(true);
@@ -758,17 +770,14 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           setComments(cSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CommentRecord, 'id'>) })));
         }
 
-        const baseMedia = !mediaSnap.empty
-          ? mediaSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MediaRecord, 'id'>) }))
-          : hasSettingsDoc
-            ? []
-            : INITIAL_MEDIA;
-        setMedia(
-          ensureDefaultGalleryMedia(
-            mergeWithPasscodeOverlay(baseMedia, fallbackCms?.media, deleted.media, false),
-            deleted.media
-          )
-        );
+        if (!mediaLoadedRef.current) {
+          setMedia(
+            ensureDefaultGalleryMedia(
+              mergeWithPasscodeOverlay(INITIAL_MEDIA, fallbackCms?.media, deleted.media, hasPasscodeOverlay),
+              deleted.media
+            )
+          );
+        }
 
         if (hasSettingsDoc) {
           setSettings(fallbackCms?.settings ?? (settingsSnap.docs[0].data() as SiteSettingsRecord));
@@ -1171,8 +1180,44 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const ensureMediaLoaded = useCallback(async () => {
+    if (mediaLoadedRef.current) return;
+    if (mediaLoadPromiseRef.current) return mediaLoadPromiseRef.current;
+
+    const promise = (async () => {
+      try {
+        const mediaSnap = await getDocs(query(collection(db, 'media'), limit(60)));
+        const fallbackCms = fallbackCmsRef.current ?? readLocalCmsCache();
+        const deleted = liveRef.current.deletedIds;
+        const baseMedia = !mediaSnap.empty
+          ? mediaSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MediaRecord, 'id'>) }))
+          : liveRef.current.firestoreSeeded
+            ? []
+            : INITIAL_MEDIA;
+        const nextMedia = ensureDefaultGalleryMedia(
+          mergeWithPasscodeOverlay(baseMedia, fallbackCms?.media, deleted.media, false),
+          deleted.media
+        );
+        liveRef.current.media = nextMedia;
+        setMedia(nextMedia);
+        mediaLoadedRef.current = true;
+      } catch (error) {
+        console.warn('Unable to load media library from Firestore:', error);
+      } finally {
+        mediaLoadPromiseRef.current = null;
+      }
+    })();
+
+    mediaLoadPromiseRef.current = promise;
+    return promise;
+  }, []);
+
   const refreshAllData = async () => {
     await loadCollections(isFirebaseAdmin);
+    if (mediaLoadedRef.current) {
+      mediaLoadedRef.current = false;
+      await ensureMediaLoaded();
+    }
   };
 
   const seedArchiveToFirestore = async () => {
@@ -1180,6 +1225,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Sign in with Google Owner account to sync Firestore database.');
     }
     try {
+      await ensureMediaLoaded();
       await syncSnapshotToFirestore({
         articles: liveRef.current.articles,
         categories: liveRef.current.categories,
@@ -1650,6 +1696,48 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  useEffect(() => {
+    const checkDate = () => {
+      const next = getLocalDateKey();
+      setTodayDateKey((prev) => (prev === next ? prev : next));
+    };
+    const interval = window.setInterval(checkDate, 60000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') checkDate();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/daily-verse?date=${encodeURIComponent(todayDateKey)}`)
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as { verse?: DailyVerseRecord };
+      })
+      .then((data) => {
+        if (!cancelled && data?.verse && data.verse.reference && data.verse.text) {
+          setAutoDailyVerse(data.verse);
+        }
+      })
+      .catch(() => {
+        // Silently keep built-in daily rotation if offline or API unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [todayDateKey]);
+
+  const { verse: todayVerse, source: todayVerseSource } = resolveTodayVerse(
+    dailyVerses,
+    autoDailyVerse,
+    todayDateKey
+  );
+
   return (
     <PlatformContext.Provider
       value={{
@@ -1665,6 +1753,9 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         categories,
         bibleStudies,
         dailyVerses,
+        todayVerse,
+        todayVerseSource,
+        setAutoDailyVerse,
         prayers,
         videos,
         communities,
@@ -1692,6 +1783,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         submitContactMessage,
         subscribeNewsletter,
         refreshAllData,
+        ensureMediaLoaded,
         seedArchiveToFirestore,
         saveArticle,
         deleteArticle,

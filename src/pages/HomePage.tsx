@@ -10,7 +10,7 @@ interface HomePageProps {
 }
 
 export function HomePage({ onNavigate }: HomePageProps) {
-  const { articles, categories, dailyVerses, settings, savedArticleIds, toggleSaveArticle, subscribeNewsletter } =
+  const { articles, categories, todayVerse, settings, savedArticleIds, toggleSaveArticle, subscribeNewsletter } =
     usePlatform();
 
   // Floating Hero Finder State
@@ -32,7 +32,6 @@ export function HomePage({ onNavigate }: HomePageProps) {
       if (dateCmp !== 0) return dateCmp;
       return (b.updatedAt || '').localeCompare(a.updatedAt || '');
     });
-  const todayVerse = dailyVerses.find((v) => v.isToday) || dailyVerses[0];
 
   const totalSlides = Math.max(1, Math.ceil(publishedArticles.length / 3));
   const safePage = carouselPage % totalSlides;

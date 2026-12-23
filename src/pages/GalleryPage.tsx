@@ -20,7 +20,11 @@ interface GalleryPageProps {
 }
 
 export function GalleryPage({ onNavigate }: GalleryPageProps) {
-  const { media, isAdminSession, isFirebaseAdmin, addMediaAsset, deleteMediaAsset } = usePlatform();
+  const { media, isAdminSession, isFirebaseAdmin, addMediaAsset, deleteMediaAsset, ensureMediaLoaded } = usePlatform();
+
+  useEffect(() => {
+    void ensureMediaLoaded();
+  }, [ensureMediaLoaded]);
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [title, setTitle] = useState('');

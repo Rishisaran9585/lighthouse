@@ -20,6 +20,7 @@ import {
   Plus,
   RefreshCw,
   Settings as SettingsIcon,
+  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -148,6 +149,9 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     categories,
     bibleStudies,
     dailyVerses,
+    todayVerse,
+    todayVerseSource,
+    setAutoDailyVerse,
     prayers,
     videos,
     questions,
@@ -156,6 +160,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     settings,
     contactMessages,
     firestoreSeeded,
+    ensureMediaLoaded,
     seedArchiveToFirestore,
     saveArticle,
     deleteArticle,
@@ -215,6 +220,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
 
   // Categories, Daily Word & Prayers State
   const [editingCategory, setEditingCategory] = useState<CategoryRecord | null>(null);
+  const [generatingVerse, setGeneratingVerse] = useState(false);
   const [newVerse, setNewVerse] = useState<DailyVerseRecord>({
     id: `verse-${Date.now()}`,
     reference: '',
@@ -258,6 +264,10 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
   useEffect(() => {
     setSettingsForm(settings);
   }, [settings]);
+
+  useEffect(() => {
+    void ensureMediaLoaded();
+  }, [ensureMediaLoaded]);
 
   useEffect(() => {
     let active = true;
@@ -1858,10 +1868,99 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
           )}
 
           {/* DAILY WORD */}
-          {activeTab === 'daily-word' && (
+          {activeTab === 'daily-word' && (() => {
+            const handleGenerateAiVerse = async (saveForToday: boolean) => {
+              setGeneratingVerse(true);
+              try {
+                const res = await fetch('/api/daily-verse/generate', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    date: newVerse.scheduledDate || new Date().toISOString().slice(0, 10),
+                    excludeReference: newVerse.reference || todayVerse.reference,
+                    saveForDate: saveForToday,
+                  }),
+                });
+                const data = (await res.json()) as { verse?: DailyVerseRecord; error?: string };
+                if (!res.ok || !data.verse) {
+                  showToast(data.error || 'Could not generate a verse right now.');
+                  return;
+                }
+                if (saveForToday) {
+                  setAutoDailyVerse(data.verse);
+                  showToast(`Today’s Scripture updated to ${data.verse.reference}.`);
+                } else {
+                  setNewVerse({
+                    ...data.verse,
+                    id: `verse-${Date.now()}`,
+                    scheduledDate: newVerse.scheduledDate || data.verse.scheduledDate,
+                    isToday: true,
+                  });
+                  showToast(`Generated ${data.verse.reference} — review and click Publish Daily Word.`);
+                }
+              } catch {
+                showToast('Unable to reach the daily verse generator.');
+              } finally {
+                setGeneratingVerse(false);
+              }
+            };
+
+            const sourceLabel =
+              todayVerseSource === 'scheduled'
+                ? 'Scheduled by Admin for Today'
+                : todayVerseSource === 'gemini'
+                  ? 'Auto-Generated Daily (AI)'
+                  : 'Built-In Daily Rotation';
+
+            return (
             <div className="bg-white border border-[#DFD2BA] rounded-xl p-6 space-y-6">
+              <div className="p-4 sm:p-5 rounded-xl bg-[#FBF9F4] border border-[#D8C19B] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-[10px] uppercase tracking-[0.18em] text-[#7A6238] font-semibold">
+                    Live Today’s Scripture · {sourceLabel}
+                  </p>
+                  <p className="font-serif text-lg text-[#163B59]">{todayVerse.reference}</p>
+                  <p className="font-serif italic text-base text-[#45637A] line-clamp-2">
+                    “{todayVerse.text}”
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={generatingVerse}
+                  onClick={() => void handleGenerateAiVerse(true)}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border border-[#B69A62] bg-[#E9E0CE]/75 text-xs font-semibold text-[#163B59] hover:bg-[#E9E0CE] shrink-0 disabled:opacity-50"
+                >
+                  {generatingVerse ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  <span>{generatingVerse ? 'Generating...' : 'Swap Today’s Verse'}</span>
+                </button>
+              </div>
+
               <form onSubmit={handleSaveVerse} className="space-y-4">
-                <h2 className="font-serif font-normal text-2xl">Publish / Schedule Daily Word</h2>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-serif font-normal text-2xl">Publish / Schedule Daily Word</h2>
+                    <p className="text-xs text-[#7A6238]">
+                      A new verse rotates automatically every day. Schedule a verse for a specific date to override it for that day.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={generatingVerse}
+                    onClick={() => void handleGenerateAiVerse(false)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#E9E0CE]/80 border border-[#B69A62] text-xs font-semibold text-[#163B59] hover:bg-[#E9E0CE] disabled:opacity-50"
+                  >
+                    {generatingVerse ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    <span>{generatingVerse ? 'Generating...' : 'Generate with AI'}</span>
+                  </button>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <input
                     type="text"
@@ -1908,7 +2007,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                       checked={newVerse.isToday}
                       onChange={(e) => setNewVerse({ ...newVerse, isToday: e.target.checked })}
                     />
-                    <span>Set as Today’s Featured Verse</span>
+                    <span>Set as Featured for Selected Date</span>
                   </label>
                   <button
                     type="submit"
@@ -1958,7 +2057,8 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                 ))}
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* VIDEOS LINK MANAGER */}
           {activeTab === 'videos' && (
