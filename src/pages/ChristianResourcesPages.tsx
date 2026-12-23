@@ -650,7 +650,7 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
                   <div className="relative aspect-[16/10] bg-[#163B59] overflow-hidden">
                     <img
                       src={vid.thumbnailUrl || getInstantThumbnailFromVideoUrl(vid.videoUrl) || PHOTOS.heroLighthouse}
-                      alt={vid.title}
+                      alt={vid.title.trim() || 'Video'}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
                     />
@@ -660,16 +660,22 @@ export function ChristianResourcesPages({ route, onNavigate }: ResourceProps) {
                         <Play className="w-4 h-4 fill-current ml-0.5" />
                       </span>
                     </div>
-                    <span className="absolute bottom-3 right-3 px-2.5 py-0.5 rounded-full bg-[#163B59]/90 text-white text-[11px] tabular-nums">
-                      {vid.duration}
-                    </span>
+                    {vid.duration && (
+                      <span className="absolute bottom-3 right-3 px-2.5 py-0.5 rounded-full bg-[#163B59]/90 text-white text-[11px] tabular-nums">
+                        {vid.duration}
+                      </span>
+                    )}
                   </div>
                   <div className="p-6 space-y-2">
                     <p className="font-engraved text-[11px] uppercase tracking-[0.14em] text-[#7A6238]">
                       {vid.category} · {vid.publishedDate}
                     </p>
-                    <h2 className="font-serif font-semibold text-2xl text-[#163B59] leading-snug">{vid.title}</h2>
-                    <p className="text-xs sm:text-sm text-[#45637A] line-clamp-2 leading-relaxed">{vid.description}</p>
+                    <h2 className="font-serif font-semibold text-2xl text-[#163B59] leading-snug">
+                      {vid.title.trim() || 'Video'}
+                    </h2>
+                    {vid.description.trim() && (
+                      <p className="text-xs sm:text-sm text-[#45637A] line-clamp-2 leading-relaxed">{vid.description}</p>
+                    )}
                   </div>
                 </div>
                 <div className="px-6 pb-5 pt-3 border-t border-[#EDE4D3] flex items-center justify-between">

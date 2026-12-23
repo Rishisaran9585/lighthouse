@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -316,7 +318,196 @@ app.post(
   }
 );
 
-// Public allowlisted video metadata & thumbnail resolver (YouTube & Vimeo oEmbed only)
+// Helper functions for SSRF-safe public HTTPS metadata fetching
+function isPrivateOrReservedIp(ip: string): boolean {
+  if (net.isIPv4(ip)) {
+    const parts = ip.split('.').map(Number);
+    if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    if (a === 169 && b === 254) return true; // Link-local / metadata
+    if (a === 172 && b >= 16 && b <= 31) return true; // Private
+    if (a === 192 && (b === 0 || b === 168)) return true; // Private / IETF
+    if (a === 198 && (b === 18 || b === 19)) return true; // Benchmarking
+    if (a >= 224) return true; // Multicast / reserved
+    return false;
+  }
+  if (net.isIPv6(ip)) {
+    const lower = ip.toLowerCase();
+    if (lower === '::' || lower === '::1') return true;
+    if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // ULA
+    if (lower.startsWith('fe80') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) return true; // Link-local
+    if (lower.startsWith('ff')) return true; // Multicast
+    if (lower.startsWith('::ffff:')) {
+      const mappedV4 = lower.slice('::ffff:'.length);
+      if (net.isIPv4(mappedV4)) return isPrivateOrReservedIp(mappedV4);
+      return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+async function assertPublicHttpsUrl(target: URL): Promise<void> {
+  if (target.protocol !== 'https:') {
+    throw new Error('Only HTTPS links are supported for automatic metadata fetch.');
+  }
+  const host = target.hostname.toLowerCase();
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    throw new Error('Private or local addresses are not allowed.');
+  }
+  if (net.isIP(host)) {
+    if (isPrivateOrReservedIp(host)) {
+      throw new Error('Private or reserved IP addresses are not allowed.');
+    }
+    return;
+  }
+  const records = await dns.lookup(host, { all: true, verbatim: true });
+  if (!records.length) {
+    throw new Error('Could not resolve host for video URL.');
+  }
+  for (const rec of records) {
+    if (isPrivateOrReservedIp(rec.address)) {
+      throw new Error('Video URL resolves to a restricted network address.');
+    }
+  }
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&#(\d+);/g, (_m, code) => {
+      const n = Number(code);
+      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+      const n = parseInt(hex, 16);
+      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
+    })
+    .trim();
+}
+
+function extractMetaContent(html: string, keys: string[]): string {
+  const metaTagRegex = /<meta\s+[^>]*>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = metaTagRegex.exec(html)) !== null) {
+    const tag = match[0];
+    const propMatch = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i);
+    if (!propMatch) continue;
+    const key = propMatch[1].toLowerCase().trim();
+    if (!keys.includes(key)) continue;
+    const contentMatch = tag.match(/\bcontent\s*=\s*["']([^"']*)["']/i);
+    if (contentMatch && contentMatch[1].trim()) {
+      return decodeHtmlEntities(contentMatch[1]);
+    }
+  }
+  return '';
+}
+
+function extractSafeThumbUrl(raw: string, baseUrl: URL): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed, baseUrl);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Ignore invalid thumbnail URL
+  }
+  return '';
+}
+
+async function fetchPublicOpenGraphMeta(initialUrl: URL): Promise<{
+  title: string;
+  description: string;
+  thumbnailUrl: string;
+}> {
+  let current = initialUrl;
+  const maxRedirects = 3;
+
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    await assertPublicHttpsUrl(current);
+    const response = await fetch(current.toString(), {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; LighthouseKeyesBot/1.0)',
+        Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',
+      },
+      signal: AbortSignal.timeout(4000),
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      const loc = response.headers.get('location');
+      if (!loc || hop === maxRedirects) {
+        return { title: '', description: '', thumbnailUrl: '' };
+      }
+      current = new URL(loc, current);
+      continue;
+    }
+
+    if (!response.ok) {
+      return { title: '', description: '', thumbnailUrl: '' };
+    }
+
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.includes('text/html') && !contentType.includes('application/xhtml+xml')) {
+      return { title: '', description: '', thumbnailUrl: '' };
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) {
+      return { title: '', description: '', thumbnailUrl: '' };
+    }
+
+    const maxBytes = 256 * 1024;
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    while (received < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      chunks.push(value);
+      received += value.byteLength;
+      if (received >= maxBytes) {
+        void reader.cancel();
+        break;
+      }
+    }
+
+    const html = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
+    const title = extractMetaContent(html, ['og:title', 'twitter:title']).slice(0, 160);
+    const description = extractMetaContent(html, [
+      'og:description',
+      'twitter:description',
+      'description',
+    ]).slice(0, 1500);
+    const rawThumb = extractMetaContent(html, [
+      'og:image:secure_url',
+      'og:image',
+      'twitter:image:src',
+      'twitter:image',
+    ]);
+    const thumbnailUrl = extractSafeThumbUrl(rawThumb, current);
+
+    return { title, description, thumbnailUrl };
+  }
+
+  return { title: '', description: '', thumbnailUrl: '' };
+}
+
+// Public video metadata & thumbnail resolver (YouTube, Vimeo, Google Drive, Dailymotion, Streamable, and safe HTTPS OpenGraph fallback)
 app.get('/api/video-metadata', async (req: Request, res: Response) => {
   const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
   if (!rawUrl) {
@@ -326,7 +517,10 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
 
   let parsed: URL;
   try {
-    parsed = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);
+    parsed = new URL(/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`);
+    if (parsed.protocol === 'http:') {
+      parsed.protocol = 'https:';
+    }
   } catch {
     res.status(400).json({ error: 'Invalid video URL.' });
     return;
@@ -377,7 +571,6 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
       // Keep fallback thumbnailUrl
     }
 
-    // Prefer crisp HD thumbnail if available
     for (const variant of ['maxresdefault.jpg', 'sddefault.jpg']) {
       try {
         const head = await fetch(`https://i.ytimg.com/vi/${ytId}/${variant}`, {
@@ -397,6 +590,7 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
       provider: 'youtube',
       videoId: ytId,
       title,
+      description: '',
       thumbnailUrl,
       embedUrl: `https://www.youtube.com/embed/${ytId}`,
     });
@@ -417,6 +611,7 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
 
     const canonicalVimeo = `https://vimeo.com/${vimeoId}`;
     let title = '';
+    let description = '';
     let thumbnailUrl = '';
 
     try {
@@ -425,8 +620,13 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
         { signal: AbortSignal.timeout(3500) }
       );
       if (oembedRes.ok) {
-        const meta = (await oembedRes.json()) as { title?: string; thumbnail_url?: string };
+        const meta = (await oembedRes.json()) as {
+          title?: string;
+          description?: string;
+          thumbnail_url?: string;
+        };
         if (meta.title) title = meta.title;
+        if (meta.description) description = meta.description.slice(0, 1500);
         if (meta.thumbnail_url) thumbnailUrl = meta.thumbnail_url;
       }
     } catch {
@@ -437,13 +637,138 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
       provider: 'vimeo',
       videoId: vimeoId,
       title,
+      description,
       thumbnailUrl,
       embedUrl: `https://player.vimeo.com/video/${vimeoId}`,
     });
     return;
   }
 
-  res.status(400).json({ error: 'Automatic thumbnail fetch supports YouTube and Vimeo links.' });
+  // Google Drive
+  if (host === 'drive.google.com' || host === 'docs.google.com') {
+    const fileMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+    const gdriveId = fileMatch ? fileMatch[1] : parsed.searchParams.get('id');
+    if (!gdriveId || !/^[a-zA-Z0-9_-]{10,}$/.test(gdriveId)) {
+      res.status(400).json({ error: 'Could not find a valid Google Drive file ID in that link.' });
+      return;
+    }
+
+    res.json({
+      provider: 'gdrive',
+      videoId: gdriveId,
+      title: '',
+      description: '',
+      thumbnailUrl: `https://drive.google.com/thumbnail?id=${gdriveId}&sz=w1280`,
+      embedUrl: `https://drive.google.com/file/d/${gdriveId}/preview`,
+    });
+    return;
+  }
+
+  // Dailymotion
+  if (host === 'dailymotion.com' || host === 'dai.ly') {
+    const dmId =
+      host === 'dai.ly'
+        ? segments[0] || null
+        : (() => {
+            const idx = segments.findIndex((s) => s === 'video');
+            return idx >= 0 && segments[idx + 1] ? segments[idx + 1].split('_')[0] : null;
+          })();
+    if (!dmId || !/^[a-zA-Z0-9]+$/.test(dmId)) {
+      res.status(400).json({ error: 'Could not find a valid Dailymotion video ID.' });
+      return;
+    }
+
+    let title = '';
+    let thumbnailUrl = `https://www.dailymotion.com/thumbnail/video/${dmId}`;
+    try {
+      const oembedRes = await fetch(
+        `https://www.dailymotion.com/services/oembed?url=${encodeURIComponent(
+          `https://www.dailymotion.com/video/${dmId}`
+        )}&format=json`,
+        { signal: AbortSignal.timeout(3500) }
+      );
+      if (oembedRes.ok) {
+        const meta = (await oembedRes.json()) as { title?: string; thumbnail_url?: string };
+        if (meta.title) title = meta.title;
+        if (meta.thumbnail_url) thumbnailUrl = meta.thumbnail_url;
+      }
+    } catch {
+      // Keep fallback thumbnail
+    }
+
+    res.json({
+      provider: 'dailymotion',
+      videoId: dmId,
+      title,
+      description: '',
+      thumbnailUrl,
+      embedUrl: `https://www.dailymotion.com/embed/video/${dmId}`,
+    });
+    return;
+  }
+
+  // Streamable
+  if (host === 'streamable.com') {
+    const candidate = segments[0] === 'e' ? segments[1] : segments[0];
+    if (!candidate || !/^[a-zA-Z0-9]{4,16}$/.test(candidate)) {
+      res.status(400).json({ error: 'Could not find a valid Streamable video ID.' });
+      return;
+    }
+
+    let title = '';
+    let thumbnailUrl = `https://cdn-cf-east.streamable.com/image/${candidate}.jpg`;
+    try {
+      const oembedRes = await fetch(
+        `https://api.streamable.com/oembed.json?url=${encodeURIComponent(
+          `https://streamable.com/${candidate}`
+        )}`,
+        { signal: AbortSignal.timeout(3500) }
+      );
+      if (oembedRes.ok) {
+        const meta = (await oembedRes.json()) as { title?: string; thumbnail_url?: string };
+        if (meta.title) title = meta.title;
+        if (meta.thumbnail_url) thumbnailUrl = meta.thumbnail_url;
+      }
+    } catch {
+      // Keep fallback thumbnail
+    }
+
+    res.json({
+      provider: 'streamable',
+      videoId: candidate,
+      title,
+      description: '',
+      thumbnailUrl,
+      embedUrl: `https://streamable.com/e/${candidate}`,
+    });
+    return;
+  }
+
+  // Direct video files don't return HTML OpenGraph tags
+  if (/\.(mp4|webm|mov|ogv|m4v)(\?.*)?$/i.test(parsed.pathname)) {
+    res.json({
+      provider: 'video',
+      title: '',
+      description: '',
+      thumbnailUrl: '',
+    });
+    return;
+  }
+
+  // Generic SSRF-safe OpenGraph metadata lookup (Instagram, Facebook, TikTok, etc.)
+  try {
+    const meta = await fetchPublicOpenGraphMeta(parsed);
+    res.json({
+      provider: host,
+      title: meta.title,
+      description: meta.description,
+      thumbnailUrl: meta.thumbnailUrl,
+    });
+  } catch (err: unknown) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Could not fetch metadata from that video URL.',
+    });
+  }
 });
 
 // Runtime SEO & Google Analytics Config

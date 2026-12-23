@@ -49,10 +49,9 @@ import {
   normalizeArticleHtml,
 } from '../lib/articleContent';
 import {
-  extractVimeoId,
-  extractYouTubeInfo,
   getInstantThumbnailFromVideoUrl,
   isDirectVideoFileUrl,
+  isValidHttpVideoUrl,
   resolveVideoPlayback,
 } from '../lib/videoUtils';
 import { readCompressedImageDataUrl as readCompressedGalleryImageDataUrl } from '../lib/imageUtils';
@@ -203,7 +202,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
   const [mediaLinkAlt, setMediaLinkAlt] = useState('');
   const [mediaSearch, setMediaSearch] = useState('');
   const [uploadingTarget, setUploadingTarget] = useState<
-    null | 'article-img' | 'video-thumb' | 'category-img' | 'media-img' | 'gallery-img'
+    null | 'article-img' | 'category-img' | 'media-img' | 'gallery-img'
   >(null);
 
   // Gallery Manager State
@@ -495,14 +494,17 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     !thumbUrl ||
     thumbUrl === PHOTOS.heroLighthouse ||
     thumbUrl.includes('ytimg.com/vi/') ||
-    thumbUrl.includes('vimeocdn.com/');
+    thumbUrl.includes('vimeocdn.com/') ||
+    thumbUrl.includes('drive.google.com/thumbnail') ||
+    thumbUrl.includes('dailymotion.com/thumbnail') ||
+    thumbUrl.includes('streamable.com/image/');
 
   const fetchVideoMetadataFromUrl = async (
     rawUrl: string,
     options?: { silent?: boolean; forceThumb?: boolean }
-  ) => {
+  ): Promise<{ title?: string; description?: string; thumbnailUrl?: string }> => {
     const trimmed = rawUrl.trim();
-    if (!trimmed) return;
+    if (!trimmed) return {};
 
     const instantThumb = getInstantThumbnailFromVideoUrl(trimmed);
     if (instantThumb) {
@@ -513,13 +515,11 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       });
     }
 
-    const isYt = Boolean(extractYouTubeInfo(trimmed));
-    const isVimeo = Boolean(extractVimeoId(trimmed));
-    if (!isYt && !isVimeo) {
+    if (!isValidHttpVideoUrl(trimmed)) {
       if (!options?.silent) {
-        showToast('Paste a YouTube or Vimeo URL to fetch its thumbnail automatically.');
+        showToast('Enter a valid video URL starting with https:// to fetch its thumbnail.');
       }
-      return;
+      return instantThumb ? { thumbnailUrl: instantThumb } : {};
     }
 
     lastFetchedVideoUrlRef.current = trimmed;
@@ -528,6 +528,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       const res = await fetch(`/api/video-metadata?url=${encodeURIComponent(trimmed)}`);
       const data = (await res.json()) as {
         title?: string;
+        description?: string;
         thumbnailUrl?: string;
         error?: string;
       };
@@ -535,27 +536,40 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
         if (!options?.silent) {
           showToast(data.error || 'Could not fetch thumbnail from URL.');
         }
-        return;
+        return instantThumb ? { thumbnailUrl: instantThumb } : {};
       }
+      const nextThumb = data.thumbnailUrl || instantThumb || '';
       setEditingVideo((prev) => {
         if (!prev || prev.videoUrl.trim() !== trimmed) return prev;
         const shouldUpdateThumb =
-          Boolean(data.thumbnailUrl) &&
+          Boolean(nextThumb) &&
           (options?.forceThumb || isAutoReplaceableThumb(prev.thumbnailUrl));
         const shouldUpdateTitle = Boolean(data.title) && !prev.title.trim();
+        const shouldUpdateDesc = Boolean(data.description) && !prev.description.trim();
         return {
           ...prev,
-          thumbnailUrl: shouldUpdateThumb && data.thumbnailUrl ? data.thumbnailUrl : prev.thumbnailUrl,
+          thumbnailUrl: shouldUpdateThumb ? nextThumb : prev.thumbnailUrl,
           title: shouldUpdateTitle && data.title ? data.title : prev.title,
+          description: shouldUpdateDesc && data.description ? data.description : prev.description,
         };
       });
       if (!options?.silent) {
-        showToast('Video thumbnail and details fetched.');
+        showToast(
+          nextThumb
+            ? 'Video thumbnail fetched automatically from URL.'
+            : 'No preview image was exposed by that link, so a default cover will be used.'
+        );
       }
+      return {
+        title: data.title,
+        description: data.description,
+        thumbnailUrl: nextThumb,
+      };
     } catch {
       if (!options?.silent) {
         showToast('Could not fetch remote video details.');
       }
+      return instantThumb ? { thumbnailUrl: instantThumb } : {};
     } finally {
       setFetchingVideoMeta(false);
     }
@@ -564,11 +578,11 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
   useEffect(() => {
     const rawUrl = editingVideo?.videoUrl.trim() || '';
     if (!rawUrl || rawUrl === lastFetchedVideoUrlRef.current) return;
-    if (!extractYouTubeInfo(rawUrl) && !extractVimeoId(rawUrl)) return;
+    if (!isValidHttpVideoUrl(rawUrl)) return;
 
     const timer = window.setTimeout(() => {
-      void fetchVideoMetadataFromUrl(rawUrl, { silent: true });
-    }, 380);
+      void fetchVideoMetadataFromUrl(rawUrl, { silent: true, forceThumb: true });
+    }, 450);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingVideo?.videoUrl]);
@@ -932,32 +946,13 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       description: '',
       category: 'Christian Reflections',
       videoUrl: '',
-      thumbnailUrl: PHOTOS.heroLighthouse,
-      duration: '10:00',
+      thumbnailUrl: '',
+      duration: '',
       publishedDate: new Date().toISOString().slice(0, 10),
       featured: false,
       published: true,
       ...prefill,
     });
-  };
-
-  const handleVideoThumbUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !editingVideo) return;
-    setUploadingTarget('video-thumb');
-    try {
-      const resolvedUrl = await uploadAndPersistImage(file, {
-        title: file.name.replace(/\.[^/.]+$/, '') || 'Video Cover',
-        altText: editingVideo.title || file.name.replace(/\.[^/.]+$/, ''),
-      });
-      setEditingVideo({ ...editingVideo, thumbnailUrl: resolvedUrl });
-      showToast(isFirebaseAdmin ? 'Video thumbnail saved to Firestore.' : 'Video thumbnail uploaded.');
-    } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Could not upload thumbnail.');
-    } finally {
-      setUploadingTarget(null);
-    }
   };
 
   const handleCategoryImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1056,10 +1051,37 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
 
   const handleSaveVideo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingVideo || !editingVideo.title.trim() || !editingVideo.videoUrl.trim()) return;
+    if (!editingVideo) return;
+    const cleanUrl = editingVideo.videoUrl.trim();
+    if (!cleanUrl || !isValidHttpVideoUrl(cleanUrl)) {
+      showToast('Please enter a valid video URL (starting with https://).');
+      return;
+    }
     setSavingKey('video');
     try {
-      await saveVideo(editingVideo);
+      let thumb = editingVideo.thumbnailUrl.trim();
+      let title = editingVideo.title.trim();
+      let description = editingVideo.description.trim();
+
+      if (!thumb || thumb === PHOTOS.heroLighthouse) {
+        const instantThumb = getInstantThumbnailFromVideoUrl(cleanUrl);
+        if (instantThumb) {
+          thumb = instantThumb;
+        }
+        const fetched = await fetchVideoMetadataFromUrl(cleanUrl, { silent: true, forceThumb: true });
+        if (fetched.thumbnailUrl) thumb = fetched.thumbnailUrl;
+        if (!title && fetched.title) title = fetched.title.trim();
+        if (!description && fetched.description) description = fetched.description.trim();
+      }
+
+      await saveVideo({
+        ...editingVideo,
+        videoUrl: cleanUrl,
+        title: title.slice(0, 160),
+        description: description.slice(0, 1500),
+        thumbnailUrl: thumb,
+        duration: editingVideo.duration.trim().slice(0, 30),
+      });
       setEditingVideo(null);
       showToast('Video saved.');
     } catch (err: unknown) {
@@ -1944,7 +1966,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                 <div>
                   <h2 className="font-serif font-normal text-2xl">Videos Manager ({videos.length})</h2>
                   <p className="text-xs text-[#7A6238]">
-                    Paste any YouTube, Vimeo, or external video link — thumbnails and titles fetch automatically.
+                    Paste a video link (YouTube, Vimeo, Google Drive, Instagram, Facebook, TikTok, Dailymotion, Dropbox, or MP4) — only the URL is required and thumbnails fetch automatically.
                   </p>
                 </div>
                 <button
@@ -1962,7 +1984,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                   <div className="space-y-1">
                     <p className="font-serif text-lg text-[#163B59]">Publish a New Study Video Link</p>
                     <p className="text-xs text-[#45637A]">
-                      Paste any YouTube, Vimeo, or direct video URL to embed playback cleanly and fetch the thumbnail automatically.
+                      Only the video URL is required — title, description, and thumbnail are optional and auto-fetched whenever available.
                     </p>
                   </div>
                   <button
@@ -1979,19 +2001,166 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                 const resolvedPreview = editingVideo.videoUrl.trim()
                   ? resolveVideoPlayback(editingVideo.videoUrl)
                   : null;
-                const isExternalUrl =
-                  Boolean(extractYouTubeInfo(editingVideo.videoUrl)) ||
-                  Boolean(extractVimeoId(editingVideo.videoUrl));
+                const isEmbedPreview =
+                  Boolean(resolvedPreview) &&
+                  resolvedPreview?.type !== 'video' &&
+                  resolvedPreview?.type !== 'unsupported';
+                const hasValidUrl = isValidHttpVideoUrl(editingVideo.videoUrl);
+                const previewThumb =
+                  editingVideo.thumbnailUrl && editingVideo.thumbnailUrl !== PHOTOS.heroLighthouse
+                    ? editingVideo.thumbnailUrl
+                    : getInstantThumbnailFromVideoUrl(editingVideo.videoUrl) || '';
 
                 return (
                   <form onSubmit={handleSaveVideo} className="p-5 rounded-xl bg-[#FBF9F4] border border-[#DFD2BA] space-y-5">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">Title</label>
+                    {/* Video Link Source (Only Required Field) */}
+                    <div className="space-y-3 p-4 rounded-xl bg-white border border-[#DFD2BA]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="block text-[11px] uppercase tracking-wider text-[#163B59] font-semibold">
+                          Video URL <span className="text-red-700">*</span>
+                        </label>
+                        {resolvedPreview?.providerLabel && hasValidUrl && (
+                          <span className="text-[11px] text-[#7A6238]">
+                            Detected: {resolvedPreview.providerLabel}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <div className="sm:col-span-8 flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="url"
+                            required
+                            placeholder="https://youtube.com/... or Vimeo, Drive, Instagram, Facebook, TikTok, MP4"
+                            value={editingVideo.videoUrl}
+                            onChange={(e) => {
+                              const nextUrl = e.target.value;
+                              const instant = getInstantThumbnailFromVideoUrl(nextUrl);
+                              setEditingVideo((prev) => {
+                                if (!prev) return prev;
+                                return {
+                                  ...prev,
+                                  videoUrl: nextUrl,
+                                  thumbnailUrl: instant || '',
+                                };
+                              });
+                            }}
+                            className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                          />
+                          {hasValidUrl && (
+                            <button
+                              type="button"
+                              disabled={fetchingVideoMeta}
+                              onClick={() =>
+                                void fetchVideoMetadataFromUrl(editingVideo.videoUrl, {
+                                  silent: false,
+                                  forceThumb: true,
+                                })
+                              }
+                              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md border border-[#B69A62] bg-[#E9E0CE]/70 text-xs font-semibold text-[#163B59] hover:bg-[#E9E0CE] whitespace-nowrap shrink-0 disabled:opacity-50"
+                            >
+                              <RefreshCw className={`w-3.5 h-3.5 ${fetchingVideoMeta ? 'animate-spin' : ''}`} />
+                              <span>{fetchingVideoMeta ? 'Fetching...' : 'Fetch Thumbnail'}</span>
+                            </button>
+                          )}
+                        </div>
                         <input
                           type="text"
-                          required
-                          placeholder="Video Title (auto-fills from YouTube if blank)"
+                          placeholder="Duration (optional, e.g. 12:40)"
+                          value={editingVideo.duration}
+                          onChange={(e) => setEditingVideo({ ...editingVideo, duration: e.target.value })}
+                          className="sm:col-span-4 px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
+                        />
+                      </div>
+
+                      {/* Auto-fetched Thumbnail Status Preview */}
+                      {(previewThumb || fetchingVideoMeta || hasValidUrl) && (
+                        <div className="flex items-center gap-3 p-2.5 rounded-lg bg-[#FBF9F4] border border-[#EDE4D3]">
+                          {previewThumb ? (
+                            <img
+                              src={previewThumb}
+                              alt="Auto-fetched video thumbnail"
+                              referrerPolicy="no-referrer"
+                              className="w-24 h-14 rounded-md object-cover border border-[#D8C19B] shrink-0"
+                            />
+                          ) : (
+                            <div className="w-24 h-14 rounded-md bg-[#E9E0CE]/60 border border-dashed border-[#B69A62]/60 flex items-center justify-center shrink-0">
+                              {fetchingVideoMeta ? (
+                                <Loader2 className="w-4 h-4 animate-spin text-[#7A6238]" />
+                              ) : (
+                                <VideoIcon className="w-4 h-4 text-[#7A6238]" />
+                              )}
+                            </div>
+                          )}
+                          <div className="min-w-0 text-xs text-[#45637A]">
+                            <p className="font-medium text-[#163B59]">
+                              {fetchingVideoMeta
+                                ? 'Fetching thumbnail from URL...'
+                                : previewThumb
+                                  ? 'Thumbnail fetched automatically from URL'
+                                  : 'No thumbnail exposed by this URL yet — click Fetch Thumbnail or save to retry.'}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {isEmbedPreview && resolvedPreview && (
+                        <div
+                          className={
+                            resolvedPreview.isVertical
+                              ? 'max-w-[260px] aspect-[9/16] mx-auto w-full rounded-lg overflow-hidden bg-black border border-[#DFD2BA]'
+                              : 'aspect-video max-h-60 w-full rounded-lg overflow-hidden bg-black border border-[#DFD2BA]'
+                          }
+                        >
+                          <iframe
+                            key={resolvedPreview.embedPreviewUrl || resolvedPreview.playUrl}
+                            src={resolvedPreview.embedPreviewUrl || resolvedPreview.playUrl}
+                            title="Video playback preview"
+                            className="w-full h-full border-0"
+                            allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                            referrerPolicy="strict-origin-when-cross-origin"
+                            allowFullScreen
+                          />
+                        </div>
+                      )}
+
+                      {resolvedPreview && resolvedPreview.type === 'video' && (
+                        <video
+                          controls
+                          src={resolvedPreview.playUrl}
+                          poster={previewThumb || undefined}
+                          className="w-full max-h-52 rounded-lg bg-black mt-2"
+                        />
+                      )}
+
+                      {resolvedPreview && resolvedPreview.type === 'unsupported' && hasValidUrl && (
+                        <div className="p-3 rounded-lg bg-[#FDF6E8] border border-[#D8C19B] text-xs text-[#6B5430] flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            This link cannot be embedded directly inside the player. Visitors will see an &ldquo;Open Video Link&rdquo; button.
+                          </span>
+                          {resolvedPreview.externalUrl && (
+                            <a
+                              href={resolvedPreview.externalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-semibold text-[#163B59] underline underline-offset-2"
+                            >
+                              <span>Test Link</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">
+                          Title <span className="text-[#7A6238] normal-case">(optional)</span>
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Optional — auto-fills from URL when available"
                           value={editingVideo.title}
                           onChange={(e) => setEditingVideo({ ...editingVideo, title: e.target.value })}
                           className="w-full px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
@@ -2019,147 +2188,18 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                       </div>
                     </div>
 
-                    {/* Video Link Source */}
-                    <div className="space-y-3 p-4 rounded-xl bg-white border border-[#DFD2BA]">
-                      <label className="block text-[11px] uppercase tracking-wider text-[#45637A] font-semibold">
-                        Video Link (YouTube, Vimeo, or Video URL)
+                    <div>
+                      <label className="block text-[11px] uppercase tracking-wider text-[#45637A] mb-1">
+                        Description <span className="text-[#7A6238] normal-case">(optional)</span>
                       </label>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                        <div className="sm:col-span-8 flex flex-col sm:flex-row gap-2">
-                          <input
-                            type="url"
-                            required
-                            placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/... or Vimeo URL"
-                            value={editingVideo.videoUrl}
-                            onChange={(e) => {
-                              const nextUrl = e.target.value;
-                              const instant = getInstantThumbnailFromVideoUrl(nextUrl);
-                              setEditingVideo((prev) => {
-                                if (!prev) return prev;
-                                const shouldSwapThumb =
-                                  Boolean(instant) && isAutoReplaceableThumb(prev.thumbnailUrl);
-                                return {
-                                  ...prev,
-                                  videoUrl: nextUrl,
-                                  thumbnailUrl: shouldSwapThumb && instant ? instant : prev.thumbnailUrl,
-                                };
-                              });
-                            }}
-                            className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
-                          />
-                          {isExternalUrl && (
-                            <button
-                              type="button"
-                              disabled={fetchingVideoMeta}
-                              onClick={() =>
-                                void fetchVideoMetadataFromUrl(editingVideo.videoUrl, {
-                                  silent: false,
-                                  forceThumb: true,
-                                })
-                              }
-                              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md border border-[#B69A62] bg-[#E9E0CE]/70 text-xs font-semibold text-[#163B59] hover:bg-[#E9E0CE] whitespace-nowrap shrink-0 disabled:opacity-50"
-                            >
-                              <RefreshCw className={`w-3.5 h-3.5 ${fetchingVideoMeta ? 'animate-spin' : ''}`} />
-                              <span>{fetchingVideoMeta ? 'Fetching...' : 'Fetch Thumbnail'}</span>
-                            </button>
-                          )}
-                        </div>
-                        <input
-                          type="text"
-                          placeholder="Duration (e.g. 12:40)"
-                          value={editingVideo.duration}
-                          onChange={(e) => setEditingVideo({ ...editingVideo, duration: e.target.value })}
-                          className="sm:col-span-4 px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
-                        />
-                      </div>
-
-                      {resolvedPreview && (resolvedPreview.type === 'youtube' || resolvedPreview.type === 'vimeo') && (
-                        <div className="aspect-video max-h-60 w-full rounded-lg overflow-hidden bg-black border border-[#DFD2BA]">
-                          <iframe
-                            key={resolvedPreview.embedPreviewUrl || resolvedPreview.playUrl}
-                            src={resolvedPreview.embedPreviewUrl || resolvedPreview.playUrl}
-                            title="Video playback preview"
-                            className="w-full h-full border-0"
-                            allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            referrerPolicy="strict-origin-when-cross-origin"
-                            allowFullScreen
-                          />
-                        </div>
-                      )}
-
-                      {resolvedPreview && resolvedPreview.type === 'video' && isVideoMediaUrl(editingVideo.videoUrl) && (
-                        <video
-                          controls
-                          src={editingVideo.videoUrl}
-                          className="w-full max-h-52 rounded-lg bg-black mt-2"
-                        />
-                      )}
+                      <textarea
+                        rows={2}
+                        placeholder="Optional short video description"
+                        value={editingVideo.description}
+                        onChange={(e) => setEditingVideo({ ...editingVideo, description: e.target.value })}
+                        className="w-full px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
+                      />
                     </div>
-
-                    {/* Thumbnail Image Upload OR Fetched URL */}
-                    <div className="space-y-2 p-4 rounded-xl bg-white border border-[#DFD2BA]">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="text-[11px] uppercase tracking-wider text-[#45637A] font-semibold">
-                          Cover Thumbnail (Auto-Fetched from URL or Upload Custom Image)
-                        </label>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {isExternalUrl && (
-                            <button
-                              type="button"
-                              disabled={fetchingVideoMeta}
-                              onClick={() =>
-                                void fetchVideoMetadataFromUrl(editingVideo.videoUrl, {
-                                  silent: false,
-                                  forceThumb: true,
-                                })
-                              }
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#D8C19B] bg-white text-xs font-medium text-[#163B59] hover:border-[#163B59]"
-                            >
-                              <RefreshCw className={`w-3.5 h-3.5 ${fetchingVideoMeta ? 'animate-spin' : ''}`} />
-                              <span>Fetch from URL</span>
-                            </button>
-                          )}
-                          <label className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#B69A62] bg-[#E9E0CE]/70 text-xs font-semibold text-[#163B59] cursor-pointer hover:bg-[#E9E0CE] transition-colors">
-                            <Upload className="w-3.5 h-3.5" />
-                            <span>{uploadingTarget === 'video-thumb' ? 'Uploading...' : 'Upload Thumbnail'}</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              disabled={uploadingTarget !== null}
-                              onChange={handleVideoThumbUpload}
-                              className="hidden"
-                            />
-                          </label>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        {editingVideo.thumbnailUrl && (
-                          <img
-                            src={editingVideo.thumbnailUrl}
-                            alt="Video thumbnail preview"
-                            referrerPolicy="no-referrer"
-                            className="w-24 h-14 rounded-md object-cover border border-[#D8C19B] shrink-0"
-                          />
-                        )}
-                        <input
-                          type="text"
-                          placeholder="Thumbnail image URL (auto-populated for YouTube / Vimeo)"
-                          value={editingVideo.thumbnailUrl}
-                          onChange={(e) => setEditingVideo({ ...editingVideo, thumbnailUrl: e.target.value })}
-                          className="w-full px-3.5 py-2 text-sm bg-[#FBF9F4] border border-[#D8C19B] rounded-md"
-                        />
-                      </div>
-                    </div>
-
-                    <textarea
-                      rows={2}
-                      required
-                      placeholder="Short video description"
-                      value={editingVideo.description}
-                      onChange={(e) => setEditingVideo({ ...editingVideo, description: e.target.value })}
-                      className="w-full px-3.5 py-2 text-sm bg-white border border-[#D8C19B] rounded-md"
-                    />
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex gap-4 text-xs">
                         <label className="inline-flex items-center gap-1.5">
@@ -2206,59 +2246,63 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
               })()}
 
               <div className="divide-y divide-[#EDE4D3]">
-                {videos.map((v) => (
-                  <div key={v.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <img
-                        src={v.thumbnailUrl || getInstantThumbnailFromVideoUrl(v.videoUrl) || PHOTOS.heroLighthouse}
-                        alt={v.title}
-                        referrerPolicy="no-referrer"
-                        className="w-20 h-12 rounded-md object-cover border border-[#DFD2BA] shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <p className="font-serif text-lg truncate">{v.title}</p>
-                        <p className="text-xs text-[#7A6238]">
-                          {v.category} · {v.duration} · {v.published ? 'Published' : 'Hidden'}
-                        </p>
+                {videos.map((v) => {
+                  const displayTitle = v.title.trim() || 'Untitled Video';
+                  return (
+                    <div key={v.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <img
+                          src={v.thumbnailUrl || getInstantThumbnailFromVideoUrl(v.videoUrl) || PHOTOS.heroLighthouse}
+                          alt={displayTitle}
+                          referrerPolicy="no-referrer"
+                          className="w-20 h-12 rounded-md object-cover border border-[#DFD2BA] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="font-serif text-lg truncate">{displayTitle}</p>
+                          <p className="text-xs text-[#7A6238]">
+                            {v.category}
+                            {v.duration ? ` · ${v.duration}` : ''} · {v.published ? 'Published' : 'Hidden'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewVideoModal(v)}
+                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#E9E0CE]/75 border border-[#B69A62]/60 text-xs font-semibold text-[#163B59] hover:bg-[#E9E0CE]"
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                          <span>Play</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            lastFetchedVideoUrlRef.current = v.videoUrl;
+                            setEditingVideo(v);
+                          }}
+                          className="px-4 py-1.5 rounded-full border border-[#D8C19B] text-xs font-medium"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await deleteVideo(v.id);
+                              showToast('Video removed.');
+                            } catch (err: unknown) {
+                              showToast(err instanceof Error ? err.message : 'Unable to delete video.');
+                            }
+                          }}
+                          className="p-2 rounded-full border border-red-200 text-red-700 hover:bg-red-50"
+                          aria-label={`Delete ${displayTitle}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewVideoModal(v)}
-                        className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#E9E0CE]/75 border border-[#B69A62]/60 text-xs font-semibold text-[#163B59] hover:bg-[#E9E0CE]"
-                      >
-                        <Play className="w-3 h-3 fill-current" />
-                        <span>Play</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          lastFetchedVideoUrlRef.current = v.videoUrl;
-                          setEditingVideo(v);
-                        }}
-                        className="px-4 py-1.5 rounded-full border border-[#D8C19B] text-xs font-medium"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await deleteVideo(v.id);
-                            showToast('Video removed.');
-                          } catch (err: unknown) {
-                            showToast(err instanceof Error ? err.message : 'Unable to delete video.');
-                          }
-                        }}
-                        className="p-2 rounded-full border border-red-200 text-red-700 hover:bg-red-50"
-                        aria-label={`Delete ${v.title}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

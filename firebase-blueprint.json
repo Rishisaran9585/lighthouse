@@ -70,8 +70,8 @@
       "description": "Christian teaching or reflection video.",
       "type": "object",
       "properties": {
-        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
-        "description": { "type": "string", "maxLength": 1500 },
+        "title": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 1500 },
         "category": { "type": "string", "maxLength": 80 },
         "videoUrl": { "type": "string", "maxLength": 1500 },
         "thumbnailUrl": { "type": "string", "maxLength": 1500 },

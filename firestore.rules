@@ -108,8 +108,8 @@ service cloud.firestore {
     function isValidVideo(data) {
       return data.keys().hasAll(['title', 'description', 'category', 'videoUrl', 'published'])
         && data.keys().hasOnly(['title', 'description', 'category', 'videoUrl', 'thumbnailUrl', 'duration', 'publishedDate', 'featured', 'published', 'updatedAt'])
-        && isValidString(data.title, 2, 160)
-        && isValidString(data.description, 2, 1500)
+        && isValidString(data.title, 0, 160)
+        && isValidString(data.description, 0, 1500)
         && isValidString(data.category, 2, 80)
         && isValidString(data.videoUrl, 4, 1500)
         && data.published is bool

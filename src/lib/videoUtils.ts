@@ -3,6 +3,35 @@ export interface YouTubeMatch {
   start?: number;
 }
 
+export interface InstagramMatch {
+  kind: 'reel' | 'p' | 'tv';
+  code: string;
+}
+
+export type VideoProviderType =
+  | 'youtube'
+  | 'vimeo'
+  | 'gdrive'
+  | 'facebook'
+  | 'instagram'
+  | 'tiktok'
+  | 'dailymotion'
+  | 'streamable'
+  | 'video'
+  | 'unsupported';
+
+export interface ResolvedVideoPlayback {
+  type: VideoProviderType;
+  playUrl: string;
+  embedPreviewUrl?: string;
+  externalUrl?: string;
+  providerLabel?: string;
+  isVertical?: boolean;
+}
+
+const KNOWN_BARE_HOST_RE =
+  /^(www\.|m\.|web\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com|music\.youtube\.com|vimeo\.com|player\.vimeo\.com|drive\.google\.com|instagram\.com|facebook\.com|fb\.watch|tiktok\.com|dailymotion\.com|dai\.ly|dropbox\.com|streamable\.com)/i;
+
 function parseStartSeconds(raw: string | null): number | undefined {
   if (!raw) return undefined;
   const trimmed = raw.trim();
@@ -19,13 +48,24 @@ function parseStartSeconds(raw: string | null): number | undefined {
   return total > 0 ? total : undefined;
 }
 
-function safeParseUrl(rawUrl: string): URL | null {
+export function safeParseVideoUrl(rawUrl: string): URL | null {
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
+  if (trimmed.startsWith('data:video/') || trimmed.startsWith('blob:')) {
+    try {
+      return new URL(trimmed);
+    } catch {
+      return null;
+    }
+  }
   try {
-    return new URL(trimmed);
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    return parsed;
   } catch {
-    if (/^(www\.)?(youtube\.com|youtu\.be|m\.youtube\.com|vimeo\.com|player\.vimeo\.com)/i.test(trimmed)) {
+    if (KNOWN_BARE_HOST_RE.test(trimmed)) {
       try {
         return new URL(`https://${trimmed}`);
       } catch {
@@ -36,9 +76,24 @@ function safeParseUrl(rawUrl: string): URL | null {
   }
 }
 
+export function isValidHttpVideoUrl(rawUrl: string): boolean {
+  const parsed = safeParseVideoUrl(rawUrl);
+  if (!parsed) return false;
+  return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+}
+
+export function normalizeExternalVideoUrl(rawUrl: string): string | undefined {
+  const parsed = safeParseVideoUrl(rawUrl);
+  if (!parsed) return undefined;
+  if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+    return parsed.toString();
+  }
+  return undefined;
+}
+
 export function extractYouTubeInfo(rawUrl: string): YouTubeMatch | null {
-  const parsed = safeParseUrl(rawUrl);
-  if (!parsed) return null;
+  const parsed = safeParseVideoUrl(rawUrl);
+  if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) return null;
 
   const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
   const segments = parsed.pathname.split('/').filter(Boolean);
@@ -78,8 +133,8 @@ export function extractYouTubeInfo(rawUrl: string): YouTubeMatch | null {
 }
 
 export function extractVimeoId(rawUrl: string): string | null {
-  const parsed = safeParseUrl(rawUrl);
-  if (!parsed) return null;
+  const parsed = safeParseVideoUrl(rawUrl);
+  if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) return null;
 
   const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
   const segments = parsed.pathname.split('/').filter(Boolean);
@@ -95,23 +150,162 @@ export function extractVimeoId(rawUrl: string): string | null {
   return null;
 }
 
+export function extractGoogleDriveId(rawUrl: string): string | null {
+  const parsed = safeParseVideoUrl(rawUrl);
+  if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) return null;
+
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  if (host !== 'drive.google.com' && host !== 'docs.google.com') return null;
+
+  const fileMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+  if (fileMatch) return fileMatch[1];
+
+  const idParam = parsed.searchParams.get('id');
+  if (idParam && /^[a-zA-Z0-9_-]{10,}$/.test(idParam)) return idParam;
+
+  return null;
+}
+
+export function extractInstagramInfo(rawUrl: string): InstagramMatch | null {
+  const parsed = safeParseVideoUrl(rawUrl);
+  if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) return null;
+
+  const host = parsed.hostname.toLowerCase().replace(/^(www|m)\./, '');
+  if (host !== 'instagram.com' && host !== 'instagr.am') return null;
+
+  const match = parsed.pathname.match(/^\/(?:[^/]+\/)?(reel|reels|p|tv)\/([a-zA-Z0-9_-]+)/i);
+  if (!match) return null;
+
+  const rawKind = match[1].toLowerCase();
+  const kind: InstagramMatch['kind'] = rawKind === 'reels' ? 'reel' : (rawKind as InstagramMatch['kind']);
+  return { kind, code: match[2] };
+}
+
+export function extractFacebookVideoUrl(rawUrl: string): { url: string; isVertical: boolean } | null {
+  const parsed = safeParseVideoUrl(rawUrl);
+  if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) return null;
+
+  const host = parsed.hostname.toLowerCase().replace(/^(www|m|web)\./, '');
+  if (host === 'fb.watch') {
+    return { url: parsed.toString(), isVertical: false };
+  }
+  if (host !== 'facebook.com') return null;
+
+  const p = parsed.pathname.toLowerCase();
+  if (p.includes('/reel/') || p.includes('/share/r/')) {
+    return { url: parsed.toString(), isVertical: true };
+  }
+  if (
+    p.includes('/videos/') ||
+    p.includes('/watch') ||
+    p.includes('/share/v/') ||
+    p.includes('video.php') ||
+    parsed.searchParams.has('v')
+  ) {
+    return { url: parsed.toString(), isVertical: false };
+  }
+  return null;
+}
+
+export function extractTikTokId(rawUrl: string): string | null {
+  const parsed = safeParseVideoUrl(rawUrl);
+  if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) return null;
+
+  const host = parsed.hostname.toLowerCase().replace(/^(www|m)\./, '');
+  if (host !== 'tiktok.com') return null;
+
+  const match = parsed.pathname.match(/\/video\/(\d{8,25})/);
+  return match ? match[1] : null;
+}
+
+export function extractDailymotionId(rawUrl: string): string | null {
+  const parsed = safeParseVideoUrl(rawUrl);
+  if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) return null;
+
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  const segments = parsed.pathname.split('/').filter(Boolean);
+
+  if (host === 'dai.ly' && segments[0] && /^[a-zA-Z0-9]+$/.test(segments[0])) {
+    return segments[0];
+  }
+  if (host === 'dailymotion.com') {
+    const idx = segments.findIndex((s) => s === 'video');
+    if (idx >= 0 && segments[idx + 1]) {
+      const id = segments[idx + 1].split('_')[0];
+      if (/^[a-zA-Z0-9]+$/.test(id)) return id;
+    }
+  }
+  return null;
+}
+
+export function extractStreamableId(rawUrl: string): string | null {
+  const parsed = safeParseVideoUrl(rawUrl);
+  if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) return null;
+
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  if (host !== 'streamable.com') return null;
+
+  const segments = parsed.pathname.split('/').filter(Boolean);
+  const candidate = segments[0] === 'e' ? segments[1] : segments[0];
+  if (candidate && /^[a-zA-Z0-9]{4,16}$/.test(candidate)) {
+    return candidate;
+  }
+  return null;
+}
+
+export function normalizeDropboxDirectUrl(rawUrl: string): string | null {
+  const parsed = safeParseVideoUrl(rawUrl);
+  if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) return null;
+
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  if (host !== 'dropbox.com' && host !== 'dl.dropboxusercontent.com') return null;
+
+  if (host === 'dl.dropboxusercontent.com') {
+    return parsed.toString();
+  }
+
+  parsed.searchParams.delete('dl');
+  parsed.searchParams.set('raw', '1');
+  return parsed.toString();
+}
+
 export function getInstantThumbnailFromVideoUrl(rawUrl: string): string | null {
   const yt = extractYouTubeInfo(rawUrl);
   if (yt) {
     return `https://i.ytimg.com/vi/${yt.id}/hqdefault.jpg`;
   }
+  const gdriveId = extractGoogleDriveId(rawUrl);
+  if (gdriveId) {
+    return `https://drive.google.com/thumbnail?id=${gdriveId}&sz=w1280`;
+  }
+  const dmId = extractDailymotionId(rawUrl);
+  if (dmId) {
+    return `https://www.dailymotion.com/thumbnail/video/${dmId}`;
+  }
+  const streamableId = extractStreamableId(rawUrl);
+  if (streamableId) {
+    return `https://cdn-cf-east.streamable.com/image/${streamableId}.jpg`;
+  }
   return null;
 }
 
-export interface ResolvedVideoPlayback {
-  type: 'youtube' | 'vimeo' | 'video';
-  playUrl: string;
-  embedPreviewUrl?: string;
-  externalUrl?: string;
+export function isDirectVideoFileUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('data:video/') || trimmed.startsWith('blob:')) return true;
+  if (/\.(mp4|webm|mov|ogv|m4v)(\?.*)?$/i.test(trimmed)) return true;
+  const parsed = safeParseVideoUrl(trimmed);
+  if (!parsed) return false;
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  if (host === 'dl.dropboxusercontent.com') return true;
+  if (host === 'dropbox.com' && parsed.searchParams.get('raw') === '1') return true;
+  return false;
 }
 
 export function resolveVideoPlayback(rawUrl: string): ResolvedVideoPlayback {
   const trimmed = rawUrl.trim();
+  const safeExternal = normalizeExternalVideoUrl(trimmed);
+
   const yt = extractYouTubeInfo(trimmed);
   if (yt) {
     const startParam = yt.start ? `&start=${yt.start}` : '';
@@ -120,6 +314,7 @@ export function resolveVideoPlayback(rawUrl: string): ResolvedVideoPlayback {
       playUrl: `https://www.youtube.com/embed/${yt.id}?autoplay=1&rel=0&playsinline=1${startParam}`,
       embedPreviewUrl: `https://www.youtube.com/embed/${yt.id}?rel=0&playsinline=1${startParam}`,
       externalUrl: `https://www.youtube.com/watch?v=${yt.id}`,
+      providerLabel: 'YouTube',
     };
   }
 
@@ -130,15 +325,109 @@ export function resolveVideoPlayback(rawUrl: string): ResolvedVideoPlayback {
       playUrl: `https://player.vimeo.com/video/${vimeoId}?autoplay=1`,
       embedPreviewUrl: `https://player.vimeo.com/video/${vimeoId}`,
       externalUrl: `https://vimeo.com/${vimeoId}`,
+      providerLabel: 'Vimeo',
+    };
+  }
+
+  const gdriveId = extractGoogleDriveId(trimmed);
+  if (gdriveId) {
+    return {
+      type: 'gdrive',
+      playUrl: `https://drive.google.com/file/d/${gdriveId}/preview`,
+      embedPreviewUrl: `https://drive.google.com/file/d/${gdriveId}/preview`,
+      externalUrl: `https://drive.google.com/file/d/${gdriveId}/view`,
+      providerLabel: 'Google Drive',
+    };
+  }
+
+  const instagram = extractInstagramInfo(trimmed);
+  if (instagram) {
+    const embedUrl = `https://www.instagram.com/${instagram.kind}/${instagram.code}/embed/`;
+    return {
+      type: 'instagram',
+      playUrl: embedUrl,
+      embedPreviewUrl: embedUrl,
+      externalUrl: `https://www.instagram.com/${instagram.kind}/${instagram.code}/`,
+      providerLabel: 'Instagram',
+      isVertical: instagram.kind === 'reel',
+    };
+  }
+
+  const facebook = extractFacebookVideoUrl(trimmed);
+  if (facebook) {
+    const embedUrl = `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(
+      facebook.url
+    )}&show_text=false&t=0`;
+    return {
+      type: 'facebook',
+      playUrl: embedUrl,
+      embedPreviewUrl: embedUrl,
+      externalUrl: facebook.url,
+      providerLabel: 'Facebook',
+      isVertical: facebook.isVertical,
+    };
+  }
+
+  const tiktokId = extractTikTokId(trimmed);
+  if (tiktokId) {
+    const embedUrl = `https://www.tiktok.com/embed/v2/${tiktokId}`;
+    return {
+      type: 'tiktok',
+      playUrl: embedUrl,
+      embedPreviewUrl: embedUrl,
+      externalUrl: safeExternal,
+      providerLabel: 'TikTok',
+      isVertical: true,
+    };
+  }
+
+  const dmId = extractDailymotionId(trimmed);
+  if (dmId) {
+    return {
+      type: 'dailymotion',
+      playUrl: `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1`,
+      embedPreviewUrl: `https://www.dailymotion.com/embed/video/${dmId}`,
+      externalUrl: `https://www.dailymotion.com/video/${dmId}`,
+      providerLabel: 'Dailymotion',
+    };
+  }
+
+  const streamableId = extractStreamableId(trimmed);
+  if (streamableId) {
+    return {
+      type: 'streamable',
+      playUrl: `https://streamable.com/e/${streamableId}?autoplay=1`,
+      embedPreviewUrl: `https://streamable.com/e/${streamableId}`,
+      externalUrl: `https://streamable.com/${streamableId}`,
+      providerLabel: 'Streamable',
+    };
+  }
+
+  const dropboxDirect = normalizeDropboxDirectUrl(trimmed);
+  if (dropboxDirect) {
+    return {
+      type: 'video',
+      playUrl: dropboxDirect,
+      externalUrl: safeExternal,
+      providerLabel: 'Dropbox',
+    };
+  }
+
+  if (isDirectVideoFileUrl(trimmed)) {
+    return {
+      type: 'video',
+      playUrl: trimmed,
+      externalUrl: safeExternal,
     };
   }
 
   return {
-    type: 'video',
-    playUrl: trimmed,
+    type: 'unsupported',
+    playUrl: safeExternal || '',
+    externalUrl: safeExternal,
+    providerLabel: (() => {
+      const parsed = safeParseVideoUrl(trimmed);
+      return parsed ? parsed.hostname.replace(/^www\./i, '') : 'External Link';
+    })(),
   };
-}
-
-export function isDirectVideoFileUrl(url: string): boolean {
-  return /\.(mp4|webm|mov|ogv|m4v)(\?.*)?$/i.test(url) || url.startsWith('data:video/') || url.startsWith('blob:');
 }
