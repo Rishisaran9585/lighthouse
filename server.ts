@@ -429,13 +429,119 @@ function extractSafeThumbUrl(raw: string, baseUrl: URL): string {
   return '';
 }
 
-async function fetchPublicOpenGraphMeta(initialUrl: URL): Promise<{
+interface VideoMetaPayload {
+  provider: string;
+  videoId?: string;
+  canonicalUrl?: string;
+  embedUrl?: string;
+  streamUrl?: string;
   title: string;
   description: string;
   thumbnailUrl: string;
+  isVertical?: boolean;
+}
+
+const BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+
+async function resolveSafeRedirects(initialUrl: URL, maxRedirects = 5): Promise<URL> {
+  let current = initialUrl;
+  for (let hop = 0; hop < maxRedirects; hop += 1) {
+    await assertPublicHttpsUrl(current);
+    let response: globalThis.Response;
+    try {
+      response = await fetch(current.toString(), {
+        method: 'HEAD',
+        redirect: 'manual',
+        headers: { 'User-Agent': BROWSER_UA },
+        signal: AbortSignal.timeout(3500),
+      });
+    } catch {
+      return current;
+    }
+
+    if (response.status >= 300 && response.status < 400) {
+      const loc = response.headers.get('location');
+      if (!loc) return current;
+      const next = new URL(loc, current);
+      if (next.protocol === 'http:') next.protocol = 'https:';
+      current = next;
+      continue;
+    }
+
+    // Some hosts reject HEAD with 403/405; try one GET without reading body
+    if (response.status === 405 || response.status === 403) {
+      try {
+        const getRes = await fetch(current.toString(), {
+          method: 'GET',
+          redirect: 'manual',
+          headers: { 'User-Agent': BROWSER_UA, Accept: 'text/html' },
+          signal: AbortSignal.timeout(3500),
+        });
+        void getRes.body?.cancel();
+        if (getRes.status >= 300 && getRes.status < 400) {
+          const loc = getRes.headers.get('location');
+          if (!loc) return current;
+          const next = new URL(loc, current);
+          if (next.protocol === 'http:') next.protocol = 'https:';
+          current = next;
+          continue;
+        }
+      } catch {
+        return current;
+      }
+    }
+
+    return current;
+  }
+  return current;
+}
+
+function extractLinkCanonical(html: string, baseUrl: URL): string {
+  const linkRegex = /<link\s+[^>]*rel=["']canonical["'][^>]*>/i;
+  const tag = html.match(linkRegex)?.[0];
+  if (!tag) return '';
+  const hrefMatch = tag.match(/\bhref=["']([^"']+)["']/i);
+  if (!hrefMatch?.[1]) return '';
+  return extractSafeThumbUrl(decodeHtmlEntities(hrefMatch[1]), baseUrl);
+}
+
+function extractSafeHttpsMediaUrl(raw: string, baseUrl: URL): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed, baseUrl);
+    if (parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Ignore invalid URL
+  }
+  return '';
+}
+
+function unescapeJsonUrl(raw: string): string {
+  return raw
+    .replace(/\\u0026/gi, '&')
+    .replace(/\\u0025/gi, '%')
+    .replace(/\\u003d/gi, '=')
+    .replace(/\\u003f/gi, '?')
+    .replace(/\\\//g, '/')
+    .replace(/&amp;/gi, '&')
+    .trim();
+}
+
+async function fetchPublicOpenGraphMeta(initialUrl: URL): Promise<{
+  finalUrl: URL;
+  canonicalUrl: string;
+  title: string;
+  description: string;
+  thumbnailUrl: string;
+  streamUrl: string;
+  embedUrl: string;
 }> {
   let current = initialUrl;
-  const maxRedirects = 3;
+  const maxRedirects = 5;
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
     await assertPublicHttpsUrl(current);
@@ -443,36 +549,72 @@ async function fetchPublicOpenGraphMeta(initialUrl: URL): Promise<{
       method: 'GET',
       redirect: 'manual',
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; LighthouseKeyesBot/1.0)',
+        'User-Agent': BROWSER_UA,
         Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',
+        'Accept-Language': 'en-US,en;q=0.9',
       },
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(4500),
     });
 
     if (response.status >= 300 && response.status < 400) {
       const loc = response.headers.get('location');
       if (!loc || hop === maxRedirects) {
-        return { title: '', description: '', thumbnailUrl: '' };
+        return {
+          finalUrl: current,
+          canonicalUrl: '',
+          title: '',
+          description: '',
+          thumbnailUrl: '',
+          streamUrl: '',
+          embedUrl: '',
+        };
       }
-      current = new URL(loc, current);
+      const next = new URL(loc, current);
+      if (next.protocol === 'http:') next.protocol = 'https:';
+      current = next;
       continue;
     }
 
     if (!response.ok) {
-      return { title: '', description: '', thumbnailUrl: '' };
+      return {
+        finalUrl: current,
+        canonicalUrl: '',
+        title: '',
+        description: '',
+        thumbnailUrl: '',
+        streamUrl: '',
+        embedUrl: '',
+      };
     }
 
     const contentType = (response.headers.get('content-type') || '').toLowerCase();
     if (!contentType.includes('text/html') && !contentType.includes('application/xhtml+xml')) {
-      return { title: '', description: '', thumbnailUrl: '' };
+      void response.body?.cancel();
+      return {
+        finalUrl: current,
+        canonicalUrl: '',
+        title: '',
+        description: '',
+        thumbnailUrl: '',
+        streamUrl: '',
+        embedUrl: '',
+      };
     }
 
     const reader = response.body?.getReader();
     if (!reader) {
-      return { title: '', description: '', thumbnailUrl: '' };
+      return {
+        finalUrl: current,
+        canonicalUrl: '',
+        title: '',
+        description: '',
+        thumbnailUrl: '',
+        streamUrl: '',
+        embedUrl: '',
+      };
     }
 
-    const maxBytes = 256 * 1024;
+    const maxBytes = 600 * 1024;
     const chunks: Uint8Array[] = [];
     let received = 0;
     while (received < maxBytes) {
@@ -499,15 +641,196 @@ async function fetchPublicOpenGraphMeta(initialUrl: URL): Promise<{
       'twitter:image:src',
       'twitter:image',
     ]);
-    const thumbnailUrl = extractSafeThumbUrl(rawThumb, current);
+    let thumbnailUrl = extractSafeThumbUrl(rawThumb, current);
+    if (!thumbnailUrl) {
+      const embeddedImg = html.match(/EmbeddedMediaImage[^>]*src=["']([^"']+)["']/i)?.[1];
+      if (embeddedImg) {
+        thumbnailUrl = extractSafeThumbUrl(decodeHtmlEntities(embeddedImg), current);
+      }
+    }
 
-    return { title, description, thumbnailUrl };
+    const rawVideo = extractMetaContent(html, [
+      'og:video:secure_url',
+      'og:video:url',
+      'og:video',
+    ]);
+    let streamUrl = '';
+    if (rawVideo && /\.(mp4|webm|m4v|mov)(\?|$)/i.test(rawVideo)) {
+      streamUrl = extractSafeHttpsMediaUrl(rawVideo, current);
+    }
+    if (!streamUrl) {
+      const jsonVideo = html.match(/"video_url"\s*:\s*"(https?:\\?\/\\?\/[^"]+)"/i)?.[1];
+      if (jsonVideo) {
+        const candidate = unescapeJsonUrl(jsonVideo);
+        if (/\.(mp4|webm|m4v|mov)(\?|$)/i.test(candidate)) {
+          streamUrl = extractSafeHttpsMediaUrl(candidate, current);
+        }
+      }
+    }
+
+    const rawPlayer = extractMetaContent(html, ['twitter:player']);
+    const embedUrl = rawPlayer ? extractSafeHttpsMediaUrl(rawPlayer, current) : '';
+    const canonicalUrl =
+      extractLinkCanonical(html, current) ||
+      extractSafeHttpsMediaUrl(extractMetaContent(html, ['og:url']), current) ||
+      current.toString();
+
+    return {
+      finalUrl: current,
+      canonicalUrl,
+      title,
+      description,
+      thumbnailUrl,
+      streamUrl,
+      embedUrl,
+    };
   }
 
-  return { title: '', description: '', thumbnailUrl: '' };
+  return {
+    finalUrl: current,
+    canonicalUrl: '',
+    title: '',
+    description: '',
+    thumbnailUrl: '',
+    streamUrl: '',
+    embedUrl: '',
+  };
 }
 
-// Public video metadata & thumbnail resolver (YouTube, Vimeo, Google Drive, Dailymotion, Streamable, and safe HTTPS OpenGraph fallback)
+function buildPayloadForKnownProvider(target: URL): Partial<VideoMetaPayload> | null {
+  const host = target.hostname.toLowerCase().replace(/^(www|m|web)\./, '');
+  const segments = target.pathname.split('/').filter(Boolean);
+
+  // YouTube
+  if (
+    host === 'youtu.be' ||
+    host === 'youtube.com' ||
+    host === 'music.youtube.com' ||
+    host === 'youtube-nocookie.com'
+  ) {
+    let ytId: string | null = null;
+    if (host === 'youtu.be') {
+      ytId = segments[0] || null;
+    } else if (segments[0] === 'watch' || target.pathname === '/watch') {
+      ytId = target.searchParams.get('v');
+    } else if (['embed', 'shorts', 'live', 'v'].includes(segments[0] || '')) {
+      ytId = segments[1] || null;
+    } else {
+      ytId = target.searchParams.get('v');
+    }
+    if (ytId && /^[a-zA-Z0-9_-]{6,20}$/.test(ytId)) {
+      return {
+        provider: 'youtube',
+        videoId: ytId,
+        canonicalUrl: `https://www.youtube.com/watch?v=${ytId}`,
+        embedUrl: `https://www.youtube-nocookie.com/embed/${ytId}?rel=0&playsinline=1&modestbranding=1`,
+        thumbnailUrl: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
+        isVertical: segments[0] === 'shorts',
+      };
+    }
+  }
+
+  // Instagram
+  if (host === 'instagram.com' || host === 'instagr.am') {
+    const match = target.pathname.match(/^\/(?:[^/]+\/)?(reel|reels|p|tv)\/([a-zA-Z0-9_-]+)/i);
+    if (match) {
+      const kind = match[1].toLowerCase() === 'reels' ? 'reel' : match[1].toLowerCase();
+      const code = match[2];
+      return {
+        provider: 'instagram',
+        videoId: code,
+        canonicalUrl: `https://www.instagram.com/${kind}/${code}/`,
+        embedUrl: `https://www.instagram.com/${kind}/${code}/embed/`,
+        isVertical: kind === 'reel',
+      };
+    }
+  }
+
+  // Facebook
+  if (host === 'facebook.com' || host === 'fb.watch') {
+    const p = target.pathname.toLowerCase();
+    const isReel = p.includes('/reel/') || p.includes('/share/r/');
+    if (
+      host === 'fb.watch' ||
+      isReel ||
+      p.includes('/videos/') ||
+      p.includes('/watch') ||
+      p.includes('/share/v/') ||
+      p.includes('video.php') ||
+      target.searchParams.has('v')
+    ) {
+      return {
+        provider: 'facebook',
+        canonicalUrl: target.toString(),
+        embedUrl: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(
+          target.toString()
+        )}&show_text=false&t=0`,
+        isVertical: isReel,
+      };
+    }
+  }
+
+  // TikTok
+  if (host === 'tiktok.com') {
+    const match = target.pathname.match(/\/video\/(\d{8,25})/);
+    if (match) {
+      const id = match[1];
+      return {
+        provider: 'tiktok',
+        videoId: id,
+        canonicalUrl: target.toString(),
+        embedUrl: `https://www.tiktok.com/player/v1/${id}?description=0&music_info=0&rel=0`,
+        isVertical: true,
+      };
+    }
+  }
+
+  // X / Twitter
+  if (host === 'twitter.com' || host === 'x.com') {
+    const match = target.pathname.match(/\/status\/(\d{8,25})/);
+    if (match) {
+      const id = match[1];
+      return {
+        provider: 'twitter',
+        videoId: id,
+        canonicalUrl: `https://x.com/i/status/${id}`,
+        embedUrl: `https://platform.twitter.com/embed/Tweet.html?id=${id}&dnt=true&hideThread=true`,
+      };
+    }
+  }
+
+  // Loom
+  if (host === 'loom.com') {
+    const match = target.pathname.match(/^\/(?:share|embed)\/([a-zA-Z0-9]+)/);
+    if (match) {
+      const id = match[1];
+      return {
+        provider: 'loom',
+        videoId: id,
+        canonicalUrl: `https://www.loom.com/share/${id}`,
+        embedUrl: `https://www.loom.com/embed/${id}?hide_owner=true&hide_share=true&hide_title=true&hideEmbedTopBar=true`,
+      };
+    }
+  }
+
+  // Wistia
+  if (host.endsWith('wistia.com') || host.endsWith('wistia.net')) {
+    const match = target.pathname.match(/\/(?:medias|embed\/iframe)\/([a-zA-Z0-9]+)/);
+    if (match) {
+      const id = match[1];
+      return {
+        provider: 'wistia',
+        videoId: id,
+        canonicalUrl: target.toString(),
+        embedUrl: `https://fast.wistia.net/embed/iframe/${id}?seo=false&videoFoam=true`,
+      };
+    }
+  }
+
+  return null;
+}
+
+// Public video metadata & thumbnail resolver (supports YouTube, Vimeo, Instagram, Facebook, TikTok, X, Loom, Wistia, Google Drive, Dailymotion, Streamable, Dropbox, and safe HTTPS OpenGraph fallback)
 app.get('/api/video-metadata', async (req: Request, res: Response) => {
   const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
   if (!rawUrl) {
@@ -526,14 +849,22 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
     return;
   }
 
-  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  try {
+    await assertPublicHttpsUrl(parsed);
+  } catch (err: unknown) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Restricted or invalid video URL.',
+    });
+    return;
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^(www|m|web)\./, '');
   const segments = parsed.pathname.split('/').filter(Boolean);
 
-  // YouTube
+  // YouTube (including attribution_link)
   if (
     host === 'youtu.be' ||
     host === 'youtube.com' ||
-    host === 'm.youtube.com' ||
     host === 'music.youtube.com' ||
     host === 'youtube-nocookie.com'
   ) {
@@ -589,27 +920,37 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
     res.json({
       provider: 'youtube',
       videoId: ytId,
+      canonicalUrl: watchUrl,
       title,
       description: '',
       thumbnailUrl,
-      embedUrl: `https://www.youtube.com/embed/${ytId}`,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${ytId}?rel=0&playsinline=1&modestbranding=1`,
+      isVertical: segments[0] === 'shorts',
     });
     return;
   }
 
-  // Vimeo
+  // Vimeo (including unlisted hash: vimeo.com/ID/HASH)
   if (host === 'vimeo.com' || host === 'player.vimeo.com') {
-    const vimeoId =
+    const idIdx =
       host === 'player.vimeo.com' && segments[0] === 'video'
-        ? segments[1]
-        : [...segments].reverse().find((seg) => /^\d{5,15}$/.test(seg));
+        ? 1
+        : segments.findIndex((seg) => /^\d{5,15}$/.test(seg));
+    const vimeoId = idIdx >= 0 ? segments[idIdx] : null;
+    const hashParam =
+      parsed.searchParams.get('h') ||
+      (idIdx >= 0 && segments[idIdx + 1] && /^[a-f0-9]{6,20}$/i.test(segments[idIdx + 1])
+        ? segments[idIdx + 1]
+        : null);
 
     if (!vimeoId || !/^\d{5,15}$/.test(vimeoId)) {
       res.status(400).json({ error: 'Could not find a valid Vimeo video ID in that link.' });
       return;
     }
 
-    const canonicalVimeo = `https://vimeo.com/${vimeoId}`;
+    const canonicalVimeo = hashParam
+      ? `https://vimeo.com/${vimeoId}/${hashParam}`
+      : `https://vimeo.com/${vimeoId}`;
     let title = '';
     let description = '';
     let thumbnailUrl = '';
@@ -633,13 +974,15 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
       // Ignore oEmbed failure
     }
 
+    const hashQuery = hashParam ? `h=${encodeURIComponent(hashParam)}&` : '';
     res.json({
       provider: 'vimeo',
       videoId: vimeoId,
+      canonicalUrl: canonicalVimeo,
       title,
       description,
       thumbnailUrl,
-      embedUrl: `https://player.vimeo.com/video/${vimeoId}`,
+      embedUrl: `https://player.vimeo.com/video/${vimeoId}?${hashQuery}title=0&byline=0&portrait=0&dnt=1`,
     });
     return;
   }
@@ -656,6 +999,7 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
     res.json({
       provider: 'gdrive',
       videoId: gdriveId,
+      canonicalUrl: `https://drive.google.com/file/d/${gdriveId}/view`,
       title: '',
       description: '',
       thumbnailUrl: `https://drive.google.com/thumbnail?id=${gdriveId}&sz=w1280`,
@@ -699,10 +1043,11 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
     res.json({
       provider: 'dailymotion',
       videoId: dmId,
+      canonicalUrl: `https://www.dailymotion.com/video/${dmId}`,
       title,
       description: '',
       thumbnailUrl,
-      embedUrl: `https://www.dailymotion.com/embed/video/${dmId}`,
+      embedUrl: `https://www.dailymotion.com/embed/video/${dmId}?ui-start-screen-info=false&sharing-enable=false`,
     });
     return;
   }
@@ -736,6 +1081,7 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
     res.json({
       provider: 'streamable',
       videoId: candidate,
+      canonicalUrl: `https://streamable.com/${candidate}`,
       title,
       description: '',
       thumbnailUrl,
@@ -744,10 +1090,44 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
     return;
   }
 
-  // Direct video files don't return HTML OpenGraph tags
-  if (/\.(mp4|webm|mov|ogv|m4v)(\?.*)?$/i.test(parsed.pathname)) {
+  // Loom & Wistia quick paths
+  if (host === 'loom.com' || host.endsWith('wistia.com') || host.endsWith('wistia.net')) {
+    const direct = buildPayloadForKnownProvider(parsed);
+    if (direct) {
+      let title = '';
+      let description = '';
+      let thumbnailUrl = '';
+      try {
+        const og = await fetchPublicOpenGraphMeta(parsed);
+        title = og.title;
+        description = og.description;
+        thumbnailUrl = og.thumbnailUrl;
+      } catch {
+        // Ignore
+      }
+      res.json({
+        provider: direct.provider || host,
+        videoId: direct.videoId,
+        canonicalUrl: direct.canonicalUrl,
+        embedUrl: direct.embedUrl,
+        title,
+        description,
+        thumbnailUrl,
+      });
+      return;
+    }
+  }
+
+  // Dropbox
+  if (host === 'dropbox.com' || host === 'dl.dropboxusercontent.com') {
+    if (host === 'dropbox.com') {
+      parsed.searchParams.delete('dl');
+      parsed.searchParams.set('raw', '1');
+    }
     res.json({
-      provider: 'video',
+      provider: 'dropbox',
+      canonicalUrl: parsed.toString(),
+      streamUrl: parsed.toString(),
       title: '',
       description: '',
       thumbnailUrl: '',
@@ -755,14 +1135,177 @@ app.get('/api/video-metadata', async (req: Request, res: Response) => {
     return;
   }
 
-  // Generic SSRF-safe OpenGraph metadata lookup (Instagram, Facebook, TikTok, etc.)
+  // Direct video files don't return HTML OpenGraph tags
+  if (/\.(mp4|webm|mov|ogv|m4v)(\?.*)?$/i.test(parsed.pathname)) {
+    res.json({
+      provider: 'video',
+      canonicalUrl: parsed.toString(),
+      streamUrl: parsed.toString(),
+      title: '',
+      description: '',
+      thumbnailUrl: '',
+    });
+    return;
+  }
+
+  // Instagram (including /share/... short links)
+  if (host === 'instagram.com' || host === 'instagr.am') {
+    try {
+      let target = parsed;
+      if (/^\/share\//i.test(parsed.pathname)) {
+        target = await resolveSafeRedirects(parsed, 5);
+      }
+      const ig = buildPayloadForKnownProvider(target);
+      let title = '';
+      let description = '';
+      let thumbnailUrl = '';
+      let streamUrl = '';
+
+      if (ig?.embedUrl) {
+        try {
+          const embedMeta = await fetchPublicOpenGraphMeta(new URL(ig.embedUrl));
+          thumbnailUrl = embedMeta.thumbnailUrl;
+          streamUrl = embedMeta.streamUrl;
+          title = embedMeta.title;
+          description = embedMeta.description;
+        } catch {
+          // Fallback silently
+        }
+      }
+      if (!thumbnailUrl && !streamUrl) {
+        try {
+          const og = await fetchPublicOpenGraphMeta(target);
+          thumbnailUrl = og.thumbnailUrl || thumbnailUrl;
+          streamUrl = og.streamUrl || streamUrl;
+          title = title || og.title;
+          description = description || og.description;
+        } catch {
+          // Fallback silently
+        }
+      }
+
+      res.json({
+        provider: 'instagram',
+        videoId: ig?.videoId,
+        canonicalUrl: ig?.canonicalUrl || target.toString(),
+        embedUrl: ig?.embedUrl,
+        streamUrl: streamUrl || undefined,
+        title,
+        description,
+        thumbnailUrl,
+        isVertical: ig?.isVertical ?? true,
+      });
+      return;
+    } catch (err: unknown) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Could not resolve Instagram video link.',
+      });
+      return;
+    }
+  }
+
+  // Facebook (resolve fb.watch, /share/r/, /share/v/ redirects to canonical URL)
+  if (host === 'facebook.com' || host === 'fb.watch') {
+    try {
+      const target =
+        host === 'fb.watch' || /\/share\//i.test(parsed.pathname)
+          ? await resolveSafeRedirects(parsed, 5)
+          : parsed;
+      const fb = buildPayloadForKnownProvider(target);
+      let title = '';
+      let description = '';
+      let thumbnailUrl = '';
+      let streamUrl = '';
+      try {
+        const og = await fetchPublicOpenGraphMeta(target);
+        title = og.title;
+        description = og.description;
+        thumbnailUrl = og.thumbnailUrl;
+        streamUrl = og.streamUrl;
+      } catch {
+        // Keep embed URL
+      }
+
+      res.json({
+        provider: 'facebook',
+        canonicalUrl: fb?.canonicalUrl || target.toString(),
+        embedUrl: fb?.embedUrl || `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(target.toString())}&show_text=false&t=0`,
+        streamUrl: streamUrl || undefined,
+        title,
+        description,
+        thumbnailUrl,
+        isVertical: fb?.isVertical ?? false,
+      });
+      return;
+    } catch (err: unknown) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Could not resolve Facebook video link.',
+      });
+      return;
+    }
+  }
+
+  // TikTok (resolve vm.tiktok.com, vt.tiktok.com, /t/... short links + oEmbed thumbnail)
+  if (host === 'tiktok.com' || host === 'vm.tiktok.com' || host === 'vt.tiktok.com') {
+    try {
+      const target =
+        host === 'vm.tiktok.com' || host === 'vt.tiktok.com' || /^\/t\//i.test(parsed.pathname)
+          ? await resolveSafeRedirects(parsed, 5)
+          : parsed;
+      const tk = buildPayloadForKnownProvider(target);
+      let title = '';
+      let thumbnailUrl = '';
+      try {
+        const oembedRes = await fetch(
+          `https://www.tiktok.com/oembed?url=${encodeURIComponent(target.toString())}`,
+          { signal: AbortSignal.timeout(3500) }
+        );
+        if (oembedRes.ok) {
+          const meta = (await oembedRes.json()) as {
+            title?: string;
+            thumbnail_url?: string;
+            embed_product_id?: string;
+          };
+          if (meta.title) title = meta.title.slice(0, 160);
+          if (meta.thumbnail_url) thumbnailUrl = meta.thumbnail_url;
+        }
+      } catch {
+        // Ignore oEmbed failure
+      }
+
+      res.json({
+        provider: 'tiktok',
+        videoId: tk?.videoId,
+        canonicalUrl: tk?.canonicalUrl || target.toString(),
+        embedUrl: tk?.embedUrl,
+        title,
+        description: '',
+        thumbnailUrl,
+        isVertical: true,
+      });
+      return;
+    } catch (err: unknown) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Could not resolve TikTok video link.',
+      });
+      return;
+    }
+  }
+
+  // Generic SSRF-safe redirect + OpenGraph + og:video / twitter:player lookup
   try {
     const meta = await fetchPublicOpenGraphMeta(parsed);
+    const knownAfterRedirect = buildPayloadForKnownProvider(meta.finalUrl);
     res.json({
-      provider: host,
+      provider: knownAfterRedirect?.provider || host,
+      videoId: knownAfterRedirect?.videoId,
+      canonicalUrl: knownAfterRedirect?.canonicalUrl || meta.canonicalUrl || meta.finalUrl.toString(),
+      embedUrl: knownAfterRedirect?.embedUrl || meta.embedUrl || undefined,
+      streamUrl: meta.streamUrl || undefined,
       title: meta.title,
       description: meta.description,
-      thumbnailUrl: meta.thumbnailUrl,
+      thumbnailUrl: meta.thumbnailUrl || knownAfterRedirect?.thumbnailUrl || '',
+      isVertical: knownAfterRedirect?.isVertical,
     });
   } catch (err: unknown) {
     res.status(400).json({

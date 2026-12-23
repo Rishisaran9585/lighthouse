@@ -43,6 +43,7 @@ import { usePlatform } from '../context/PlatformContext';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { RichArticleContent, RichArticleEditor } from '../components/RichArticleEditor';
 import { VideoPlayerModal } from '../components/VideoPlayerModal';
+import { VideoThumbnail } from '../components/VideoThumbnail';
 import {
   extractPlainTextFromContent,
   extractSubheadingsFromContent,
@@ -2104,7 +2105,24 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                         </div>
                       )}
 
-                      {isEmbedPreview && resolvedPreview && (
+                      {isEmbedPreview && resolvedPreview && resolvedPreview.type === 'instagram' && (
+                        <div className="w-full flex items-center justify-center bg-black rounded-lg py-1 border border-[#DFD2BA]">
+                          <div className="relative w-full max-w-[260px] h-[390px] overflow-hidden bg-black rounded-md">
+                            <iframe
+                              key={resolvedPreview.embedPreviewUrl || resolvedPreview.playUrl}
+                              src={resolvedPreview.embedPreviewUrl || resolvedPreview.playUrl}
+                              title="Video playback preview"
+                              scrolling="no"
+                              className="absolute left-0 -top-[58px] w-full h-[calc(100%+200px)] border-0 bg-black"
+                              allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                              referrerPolicy="strict-origin-when-cross-origin"
+                              allowFullScreen
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {isEmbedPreview && resolvedPreview && resolvedPreview.type !== 'instagram' && (
                         <div
                           className={
                             resolvedPreview.isVertical
@@ -2251,12 +2269,15 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
                   return (
                     <div key={v.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="flex items-center gap-3.5 min-w-0">
-                        <img
-                          src={v.thumbnailUrl || getInstantThumbnailFromVideoUrl(v.videoUrl) || PHOTOS.heroLighthouse}
-                          alt={displayTitle}
-                          referrerPolicy="no-referrer"
-                          className="w-20 h-12 rounded-md object-cover border border-[#DFD2BA] shrink-0"
-                        />
+                        <div className="w-20 h-12 rounded-md overflow-hidden border border-[#DFD2BA] shrink-0 bg-[#0B1E2E]">
+                          <VideoThumbnail
+                            videoUrl={v.videoUrl}
+                            thumbnailUrl={v.thumbnailUrl}
+                            title={displayTitle}
+                            compact
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
                         <div className="min-w-0">
                           <p className="font-serif text-lg truncate">{displayTitle}</p>
                           <p className="text-xs text-[#7A6238]">

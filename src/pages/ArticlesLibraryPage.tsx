@@ -22,9 +22,9 @@ import {
 import { usePlatform } from '../context/PlatformContext';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { VideoPlayerModal } from '../components/VideoPlayerModal';
+import { VideoThumbnail } from '../components/VideoThumbnail';
 import { RichArticleContent } from '../components/RichArticleEditor';
 import { EngagementStatsStrip, ItemCommentsSection } from '../components/EngagementBar';
-import { getInstantThumbnailFromVideoUrl } from '../lib/videoUtils';
 
 interface ArticlesLibraryPageProps {
   mode: 'articles' | 'category' | 'article';
@@ -821,14 +821,15 @@ export function ArticlesLibraryPage({
                   className="group text-left lk-vintage-card rounded-2xl overflow-hidden cursor-pointer flex flex-col justify-between"
                 >
                   <div>
-                    <div className="relative aspect-[16/10] bg-[#163B59] overflow-hidden">
-                      <img
-                        src={vid.thumbnailUrl || getInstantThumbnailFromVideoUrl(vid.videoUrl) || PHOTOS.heroLighthouse}
-                        alt={vid.title.trim() || 'Video'}
-                        referrerPolicy="no-referrer"
+                    <div className="relative aspect-[16/10] bg-[#0B1E2E] overflow-hidden">
+                      <VideoThumbnail
+                        videoUrl={vid.videoUrl}
+                        thumbnailUrl={vid.thumbnailUrl}
+                        title={vid.title.trim() || 'Video'}
+                        showLivePreview
                         className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
                       />
-                      <div className="absolute inset-0 bg-[#163B59]/35 flex items-center justify-center">
+                      <div className="absolute inset-0 bg-[#163B59]/25 flex items-center justify-center pointer-events-none">
                         <span className="w-12 h-12 rounded-full bg-[#D8C19B] text-[#163B59] flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
                           <Play className="w-4 h-4 fill-current ml-0.5" />
                         </span>
