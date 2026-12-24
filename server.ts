@@ -1493,22 +1493,30 @@ app.get('/api/daily-verse', async (req: Request, res: Response) => {
     return;
   }
 
+  if (!(process.env.GEMINI_API_KEY || '').trim()) {
+    res.status(503).json({
+      error: 'GEMINI_API_KEY is not configured on the server.',
+    });
+    return;
+  }
+
   try {
     let pending = inFlightDailyVerses.get(dateKey);
     if (!pending) {
       const avoidRefs = Object.values(cache)
         .map((v) => v.reference)
         .filter(Boolean);
-      pending = generateDailyVerseWithGemini(dateKey, avoidRefs).then((verse) => {
-        const latest = readDailyVerseCache();
-        latest[dateKey] = verse;
-        writeDailyVerseCache(latest);
-        return verse;
-      });
+      pending = generateDailyVerseWithGemini(dateKey, avoidRefs)
+        .then((verse) => {
+          const latest = readDailyVerseCache();
+          latest[dateKey] = verse;
+          writeDailyVerseCache(latest);
+          return verse;
+        })
+        .finally(() => {
+          inFlightDailyVerses.delete(dateKey);
+        });
       inFlightDailyVerses.set(dateKey, pending);
-      pending.finally(() => {
-        inFlightDailyVerses.delete(dateKey);
-      });
     }
 
     const verse = await pending;

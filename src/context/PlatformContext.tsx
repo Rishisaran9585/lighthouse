@@ -1274,6 +1274,12 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const refreshPublicArchiveCache = () => {
+    fetch('/api/public-archive?fresh=1').catch(() => {
+      // Cache expires automatically after 15s
+    });
+  };
+
   const seedArchiveToFirestore = async () => {
     if (!isFirebaseAdmin) {
       throw new Error('Sign in with Google Owner account to sync Firestore database.');
@@ -1293,6 +1299,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         settings: liveRef.current.settings,
         deletedIds: liveRef.current.deletedIds,
       });
+      refreshPublicArchiveCache();
       await refreshAllData();
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'articles/seed');
@@ -1326,6 +1333,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           const { id: _ignored, ...docPayload } = nextArticle;
           await setDoc(doc(db, 'articles', cleanId), stripUndefined(docPayload));
         }
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `articles/${cleanId}`);
       }
@@ -1355,6 +1363,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
             },
           });
         }
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `articles/${articleId}`);
       }
@@ -1382,6 +1391,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           const { id: _ignored, ...docPayload } = cleanCat;
           await setDoc(doc(db, 'categories', cleanId), stripUndefined(docPayload));
         }
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `categories/${cleanId}`);
       }
@@ -1411,6 +1421,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           const { id: _ignored, ...docPayload } = cleanStudy;
           await setDoc(doc(db, 'bibleStudies', cleanId), stripUndefined(docPayload));
         }
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `bibleStudies/${cleanId}`);
       }
@@ -1440,6 +1451,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
             },
           });
         }
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `bibleStudies/${studyId}`);
       }
@@ -1473,6 +1485,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           const { id: _ignored, ...docPayload } = cleanVerse;
           await setDoc(doc(db, 'dailyVerses', cleanId), stripUndefined(docPayload));
         }
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `dailyVerses/${cleanId}`);
       }
@@ -1502,6 +1515,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
             },
           });
         }
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `dailyVerses/${verseId}`);
       }
@@ -1533,6 +1547,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           const { id: _ignored, ...docPayload } = cleanPrayer;
           await setDoc(doc(db, 'prayers', cleanId), stripUndefined(docPayload));
         }
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `prayers/${cleanId}`);
       }
@@ -1562,6 +1577,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
             },
           });
         }
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `prayers/${prayerId}`);
       }
@@ -1593,6 +1609,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           const { id: _ignored, ...docPayload } = cleanVideo;
           await setDoc(doc(db, 'videos', cleanId), stripUndefined(docPayload));
         }
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `videos/${cleanId}`);
       }
@@ -1622,6 +1639,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
             },
           });
         }
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `videos/${videoId}`);
       }
@@ -1637,6 +1655,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       try {
         const { id: _ignored, ...rest } = target;
         await setDoc(doc(db, 'comments', commentId), stripUndefined({ ...rest, status }));
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `comments/${commentId}`);
       }
@@ -1661,6 +1680,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           const { id: _ignored, ...rest } = target;
           await setDoc(doc(db, 'questions', questionId), stripUndefined({ ...rest, answer, status: 'answered' }));
         }
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `questions/${questionId}`);
       }
@@ -1744,6 +1764,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         } else {
           await setDoc(doc(db, 'settings', 'site'), stripUndefined({ ...nextSettings }));
         }
+        refreshPublicArchiveCache();
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, 'settings/site');
       }

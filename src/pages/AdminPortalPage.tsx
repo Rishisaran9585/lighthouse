@@ -57,6 +57,7 @@ import {
   resolveVideoPlayback,
 } from '../lib/videoUtils';
 import { readCompressedImageDataUrl as readCompressedGalleryImageDataUrl } from '../lib/imageUtils';
+import { ADMIN_OWNER_EMAIL, auth } from '../lib/firebase';
 
 interface AdminPortalProps {
   onNavigate: (route: AppRoute, param?: string) => void;
@@ -187,6 +188,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   // CMS Navigation & Feedback
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
@@ -413,10 +415,22 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
 
   const handleGoogleOwnerLogin = async () => {
     setAuthError('');
+    setGoogleBusy(true);
     try {
       await signInAdminWithGoogle();
+      const signedEmail = auth.currentUser?.email?.toLowerCase() || '';
+      if (signedEmail && signedEmail !== ADMIN_OWNER_EMAIL.toLowerCase()) {
+        const msg = `Signed in as ${signedEmail}, which is not the owner account (${ADMIN_OWNER_EMAIL}). Please choose the owner Google account.`;
+        setAuthError(msg);
+        showToast(msg);
+      } else {
+        showToast('Signed in with Google Owner — changes now save to Firestore for all visitors.');
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
+      if (msg.includes('popup-closed-by-user')) {
+        return;
+      }
       if (msg.includes('unauthorized-domain')) {
         const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
         const guidance = `Add "${host}" to Firebase Console -> Authentication -> Settings -> Authorized domains to enable Owner Firestore sync here.`;
@@ -426,6 +440,8 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       }
       setAuthError(msg);
       showToast(msg);
+    } finally {
+      setGoogleBusy(false);
     }
   };
 
@@ -650,95 +666,139 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
               <span className="font-engraved text-[11px] uppercase tracking-[0.18em]">Admin Portal</span>
             </p>
             <h1 className="font-serif font-semibold text-3xl text-white">
-              {requiresSetup ? 'Set Admin Passcode' : 'Administrator Sign In'}
+              Owner Sign In
             </h1>
             <p className="text-xs text-[#DCE7F0] leading-relaxed">
-              {requiresSetup
-                ? 'First-time setup: create your administrator passcode to unlock article, blog, video, Bible study, and daily word publishing.'
-                : 'Sign in with your administrator credentials to open the editorial studio.'}
+              Sign in with your verified Google owner account ({ADMIN_OWNER_EMAIL}) so every article and update saves permanently to Firestore for all visitors on every browser.
             </p>
           </div>
 
-          {requiresSetup ? (
-            <form onSubmit={handleBootstrap} className="space-y-4">
-              <div>
-                <label className="block font-engraved text-[10px] uppercase tracking-[0.16em] text-[#E9E0CE] mb-1.5">
-                  New Admin Passcode (min 8 chars)
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-[#0F273B] border border-[#B69A62]/45 text-sm text-white focus:outline-none focus:border-[#D8C19B]"
-                  placeholder="Enter strong passcode"
-                />
-              </div>
-              <div>
-                <label className="block font-engraved text-[10px] uppercase tracking-[0.16em] text-[#E9E0CE] mb-1.5">
-                  Confirm Passcode
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-[#0F273B] border border-[#B69A62]/45 text-sm text-white focus:outline-none focus:border-[#D8C19B]"
-                  placeholder="Re-enter passcode"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={authBusy}
-                className="w-full py-3 rounded-full bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#E9E0CE] transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2"
-              >
-                {authBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{authBusy ? 'Initializing...' : 'Initialize & Open Admin Panel'}</span>
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleAdminPasswordLogin} className="space-y-4">
-              <div>
-                <label className="block font-engraved text-[10px] uppercase tracking-[0.16em] text-[#E9E0CE] mb-1.5">
-                  Username
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-[#0F273B] border border-[#B69A62]/45 text-sm text-white focus:outline-none focus:border-[#D8C19B]"
-                />
-              </div>
-              <div>
-                <label className="block font-engraved text-[10px] uppercase tracking-[0.16em] text-[#E9E0CE] mb-1.5">
-                  Passcode
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-[#0F273B] border border-[#B69A62]/45 text-sm text-white focus:outline-none focus:border-[#D8C19B]"
-                  placeholder="Enter admin passcode"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={authBusy}
-                className="w-full py-3 rounded-full bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#E9E0CE] transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2"
-              >
-                {authBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{authBusy ? 'Signing In...' : 'Sign In to Admin Panel'}</span>
-              </button>
-            </form>
-          )}
+          <div className="space-y-3">
+            <button
+              type="button"
+              disabled={googleBusy}
+              onClick={() => void handleGoogleOwnerLogin()}
+              className="cursor-pointer w-full py-3.5 px-4 rounded-full bg-[#D8C19B] text-[#163B59] text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#E9E0CE] transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2.5 shadow-sm"
+            >
+              {googleBusy ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#163B59"
+                    d="M21.35 11.1h-9.18v2.73h5.51c-.24 1.29-.97 2.38-2.06 3.11v2.58h3.33c1.95-1.8 3.07-4.45 3.07-7.61 0-.55-.05-1.08-.14-1.59z"
+                  />
+                  <path
+                    fill="#163B59"
+                    fillOpacity="0.82"
+                    d="M12.17 21c2.78 0 5.12-.92 6.82-2.49l-3.33-2.58c-.92.62-2.1.99-3.49.99-2.68 0-4.96-1.81-5.77-4.25H2.96v2.67A10.28 10.28 0 0 0 12.17 21z"
+                  />
+                  <path
+                    fill="#163B59"
+                    fillOpacity="0.65"
+                    d="M6.4 12.67a6.17 6.17 0 0 1 0-3.94V6.06H2.96a10.28 10.28 0 0 0 0 9.28l3.44-2.67z"
+                  />
+                  <path
+                    fill="#163B59"
+                    fillOpacity="0.9"
+                    d="M12.17 5.68c1.51 0 2.87.52 3.94 1.54l2.95-2.95C17.28 2.61 14.95 1.6 12.17 1.6A10.28 10.28 0 0 0 2.96 6.06l3.44 2.67c.81-2.44 3.09-3.05 5.77-3.05z"
+                  />
+                </svg>
+              )}
+              <span>{googleBusy ? 'Signing In...' : 'Sign In with Google (Owner)'}</span>
+            </button>
+          </div>
 
           {authError && (
             <p className="text-xs text-red-200 text-center bg-red-950/70 border border-red-400/30 rounded-xl px-3 py-2" role="alert">
               {authError}
             </p>
           )}
+
+          <details className="pt-3 border-t border-white/15 group">
+            <summary className="cursor-pointer text-[11px] text-[#A8C6DA] hover:text-white text-center select-none list-none">
+              Legacy local passcode access (temporary only)
+            </summary>
+            <div className="pt-4 space-y-3">
+              <p className="text-[11px] text-[#DCE7F0]/80 text-center leading-relaxed">
+                Passcode login only saves to temporary storage and will not sync new articles to other browsers. Use Google Sign-In above for permanent publishing.
+              </p>
+              {requiresSetup ? (
+                <form onSubmit={handleBootstrap} className="space-y-3">
+                  <div>
+                    <label className="block font-engraved text-[10px] uppercase tracking-[0.16em] text-[#E9E0CE] mb-1.5">
+                      New Admin Passcode (min 8 chars)
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full px-4 py-2.5 rounded-xl bg-[#0F273B] border border-[#B69A62]/45 text-sm text-white focus:outline-none focus:border-[#D8C19B]"
+                      placeholder="Enter strong passcode"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-engraved text-[10px] uppercase tracking-[0.16em] text-[#E9E0CE] mb-1.5">
+                      Confirm Passcode
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full px-4 py-2.5 rounded-xl bg-[#0F273B] border border-[#B69A62]/45 text-sm text-white focus:outline-none focus:border-[#D8C19B]"
+                      placeholder="Re-enter passcode"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={authBusy}
+                    className="w-full py-2.5 rounded-full border border-[#B69A62]/60 text-[#E9E0CE] text-xs font-medium uppercase tracking-[0.14em] hover:bg-white/10 transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2"
+                  >
+                    {authBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{authBusy ? 'Initializing...' : 'Initialize Passcode'}</span>
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleAdminPasswordLogin} className="space-y-3">
+                  <div>
+                    <label className="block font-engraved text-[10px] uppercase tracking-[0.16em] text-[#E9E0CE] mb-1.5">
+                      Username
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="w-full px-4 py-2.5 rounded-xl bg-[#0F273B] border border-[#B69A62]/45 text-sm text-white focus:outline-none focus:border-[#D8C19B]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-engraved text-[10px] uppercase tracking-[0.16em] text-[#E9E0CE] mb-1.5">
+                      Passcode
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full px-4 py-2.5 rounded-xl bg-[#0F273B] border border-[#B69A62]/45 text-sm text-white focus:outline-none focus:border-[#D8C19B]"
+                      placeholder="Enter admin passcode"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={authBusy}
+                    className="w-full py-2.5 rounded-full border border-[#B69A62]/60 text-[#E9E0CE] text-xs font-medium uppercase tracking-[0.14em] hover:bg-white/10 transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2"
+                  >
+                    {authBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{authBusy ? 'Signing In...' : 'Sign In with Passcode'}</span>
+                  </button>
+                </form>
+              )}
+            </div>
+          </details>
 
           <div className="pt-2 text-center">
             <button
@@ -1304,6 +1364,27 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
 
         {/* Main CMS Content */}
         <main className="lg:col-span-9 space-y-6">
+          {!isFirebaseAdmin && (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-amber-900">
+                  Local-Only Session — Not Syncing to All Visitors
+                </p>
+                <p className="text-xs text-amber-800 leading-relaxed">
+                  Connect your verified Google owner account ({ADMIN_OWNER_EMAIL}) so every new article saves permanently to Firestore and appears on every browser.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={googleBusy}
+                onClick={() => void handleGoogleOwnerLogin()}
+                className="cursor-pointer shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-[#163B59] text-white text-[11px] font-semibold uppercase tracking-[0.14em] hover:bg-[#1E4D73] disabled:opacity-60"
+              >
+                {googleBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{googleBusy ? 'Connecting...' : 'Connect Google Owner'}</span>
+              </button>
+            </div>
+          )}
 
           {/* OVERVIEW */}
           {activeTab === 'dashboard' && (
