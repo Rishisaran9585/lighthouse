@@ -326,6 +326,16 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     setTimeout(() => setToast(''), 3200);
   };
 
+  const parseJsonSafe = async <T,>(res: Response): Promise<T | null> => {
+    const text = await res.text();
+    if (!text) return null;
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      return null;
+    }
+  };
+
   const handleBootstrap = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
@@ -344,9 +354,13 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
       });
-      const data = (await res.json()) as { token?: string; error?: string };
-      if (!res.ok || !data.token) {
-        setAuthError(data.error || 'Could not initialize admin passcode.');
+      if (res.status === 502 || res.status === 503 || res.status === 504) {
+        setAuthError('The server is waking up or restarting. Please wait a few seconds and try again.');
+        return;
+      }
+      const data = await parseJsonSafe<{ token?: string; error?: string }>(res);
+      if (!res.ok || !data?.token) {
+        setAuthError(data?.error || 'Could not initialize admin passcode.');
         return;
       }
       setAdminToken(data.token);
@@ -354,7 +368,7 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
       setPassword('');
       setConfirmPassword('');
     } catch {
-      setAuthError('Network error initializing admin account.');
+      setAuthError('Network error initializing admin account. Please check your connection and try again.');
     } finally {
       setAuthBusy(false);
     }
@@ -365,20 +379,33 @@ export function AdminPortalPage({ onNavigate }: AdminPortalProps) {
     setAuthError('');
     setAuthBusy(true);
     try {
-      const res = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      });
-      const data = (await res.json()) as { token?: string; error?: string };
-      if (!res.ok || !data.token) {
-        setAuthError(data.error || 'Invalid admin credentials.');
+      let res: Response | null = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        res = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        if (res.status !== 502 && res.status !== 503 && res.status !== 504) {
+          break;
+        }
+        if (attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+      }
+      if (!res || res.status === 502 || res.status === 503 || res.status === 504) {
+        setAuthError('The server is waking up or restarting. Please wait a few seconds and try signing in again.');
+        return;
+      }
+      const data = await parseJsonSafe<{ token?: string; error?: string }>(res);
+      if (!res.ok || !data?.token) {
+        setAuthError(data?.error || 'Invalid admin credentials.');
         return;
       }
       setAdminToken(data.token);
       setPassword('');
     } catch {
-      setAuthError('Unable to reach authentication server.');
+      setAuthError('Unable to reach authentication server. Please wait a moment and try again.');
     } finally {
       setAuthBusy(false);
     }
